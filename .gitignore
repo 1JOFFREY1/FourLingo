@@ -1,0 +1,33 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+*.coverage
+*.db
+*.db-shm
+*.db-wal
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+
+# IDE / OS
+.idea/
+.DS_Store
+Thumbs.db
+*.log
