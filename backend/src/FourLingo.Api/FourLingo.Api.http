@@ -1,0 +1,6 @@
+@FourLingo.Api_HostAddress = http://localhost:5182
+
+GET {{FourLingo.Api_HostAddress}}/health
+Accept: application/json
+
+###
