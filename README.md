@@ -16,11 +16,11 @@
 
 | Слой | Технологии |
 | --- | --- |
-| Backend | C# / .NET 10, ASP.NET Core Web API, EF Core, PostgreSQL |
+| Backend | C# / .NET 10, ASP.NET Core Web API, EF Core, SQLite |
 | Auth | ASP.NET Core Identity, JWT (access + refresh), подтверждение почты |
-| Frontend | React + TypeScript + Vite, Tailwind CSS, TanStack Query |
-| AI | Абстракция `IConversationService`: mock в MVP, OpenAI позже |
-| Тесты | xUnit, Vitest, React Testing Library, Playwright |
+| Frontend | Blazor WebAssembly, Razor Components, Tailwind CSS |
+| AI | Абстракция `IConversationService`: mock в MVP, OpenAI позже через `Microsoft.Extensions.AI` |
+| Тесты | xUnit, bUnit, Playwright |
 | Инфраструктура | Docker Compose, GitHub Actions, бесплатные тарифы хостинга |
 
 ## Структура репозитория (план)
@@ -35,6 +35,11 @@ backend/
   tests/FourLingo.UnitTests
   tests/FourLingo.IntegrationTests
 frontend/
+  FourLingo.Web/
+    Components/
+    Pages/
+    Services/
+    Layout/
 docs/
 .github/
 docker-compose.yml
@@ -43,16 +48,17 @@ docker-compose.yml
 ## Документация
 
 - [Описание проекта и требования MVP](docs/PROJECT.md)
+- [План команды и 6 этапов](docs/TEAM_PLAN.md)
 - [Гайд по Git и командной работе](docs/GIT_GUIDE.md)
 
 ## Команда
 
 | Роль | Человек |
 | --- | --- |
-| Тим лид / Backend | 1JOFFREY1 |
-| Frontend | — |
-| Frontend | — |
-| QA | — |
+| Тим лид / Backend | Максим Жданович |
+| Frontend | Анна Хвайницкая |
+| Frontend | Анастасия Гайдис |
+| QA | Анна Сухая |
 
 ## Быстрый старт
 

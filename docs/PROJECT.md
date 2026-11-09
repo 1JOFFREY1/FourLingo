@@ -127,26 +127,28 @@
 ### Backend
 
 - C# / .NET 10, ASP.NET Core Web API.
-- EF Core + PostgreSQL.
+- EF Core + SQLite.
 - ASP.NET Core Identity, JWT.
 - FluentValidation.
 - Swagger / OpenAPI.
+- Microsoft.Extensions.AI (будущая интеграция с OpenAI).
 - xUnit, WebApplicationFactory.
 
 ### Frontend
 
-- React + TypeScript + Vite.
-- Tailwind CSS.
-- TanStack Query (серверное состояние) + Zustand (локальное).
-- React Router.
-- Vitest + React Testing Library.
+- Blazor WebAssembly, Razor Components.
+- Tailwind CSS (сборка через Tailwind CLI / Node standalone wrapper).
+- Состояние — C# state containers через DI (Scoped/Singleton), без сторонних JS state-библиотек.
+- Маршрутизация — встроенный Blazor Router.
+- Валидация форм — FluentValidation.
+- bUnit для компонентных тестов.
 - Playwright (E2E, зона тестировщика).
 
 ### Инфраструктура
 
-- Docker Compose для локального PostgreSQL.
+- Docker Compose для API; файл SQLite в volume.
 - GitHub Actions: build + tests + lint на PR.
-- Деплой MVP: бесплатные тарифы (Render/Railway) + managed PostgreSQL.
+- Деплой MVP: бесплатные тарифы (Railway/Fly.io) + persistent volume для SQLite.
 - Секреты — через GitHub Secrets и переменные окружения.
 
 ## 9. Архитектура
@@ -164,10 +166,11 @@ backend/
     FourLingo.UnitTests
     FourLingo.IntegrationTests
 frontend/
-  src/
-    app/            # роутинг, провайдеры
-    features/       # auth, course, lesson, gamification, ai, admin
-    shared/         # ui, api-client, lib
+  FourLingo.Web/
+    Pages/          # страницы и маршрутизация
+    Components/     # переиспользуемые Razor-компоненты
+    Services/       # API-клиент, состояние, авторизация
+    Layout/         # общий каркас интерфейса
 ```
 
 Правила зависимостей: `Api → Application → Domain`, `Infrastructure → Application/Domain`. Domain не зависит ни от чего.
@@ -223,7 +226,7 @@ frontend/
 ### Роли
 
 - **Тим лид / Backend:** архитектура, API, ревью, защита `main`, релизы, постановка задач.
-- **Frontend ×2:** UI, интеграция с API, адаптивность, frontend-тесты.
+- **Frontend ×2:** Blazor-компоненты, UI, интеграция с API, адаптивность, bUnit-тесты.
 - **QA:** тест-планы, регрессия, баг-репорты, E2E, приёмка PR.
 
 ## 11. План MVP по milestone
@@ -246,6 +249,7 @@ frontend/
 | Мало опыта в Git у команды | Гайд, шаблоны PR/issues, ревью, защита `main` |
 | Расползание скоупа | Жёсткий список MVP, новые идеи — в Backlog |
 | Дорогой ИИ | Mock в MVP, лимиты и бюджет при подключении провайдера |
+| SQLite и конкурентная запись | WAL, один экземпляр API, persistent volume при деплое |
 | Контент уроков | Начать с одного модуля A1, формат JSON, комбинация ручной + ИИ-генерации |
 | Конфликты в коде | Короткие ветки, ежедневная синхронизация, модульные границы |
 

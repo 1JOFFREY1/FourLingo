@@ -4,14 +4,14 @@
 
 FourLingo — веб-платформа для изучения английского языка русскоязычной аудиторией (старт с A1–A2). Отличие от Duolingo: ИИ-собеседник, персонализация (SRS + рекомендации по ошибкам), контроль знаний и академический прогресс в связке с геймификацией.
 
-Полное описание: `docs/PROJECT.md`. Процесс и Git: `docs/GIT_GUIDE.md`.
+Полное описание: `docs/PROJECT.md`. План команды: `docs/TEAM_PLAN.md`. Процесс и Git: `docs/GIT_GUIDE.md`.
 
 ## Стек
 
-- Backend: C# / .NET 10, ASP.NET Core Web API, EF Core, PostgreSQL, ASP.NET Identity + JWT.
-- Frontend: React + TypeScript + Vite, Tailwind CSS, TanStack Query, Zustand, React Router.
-- AI: `IConversationService`, mock в MVP, OpenAI позже.
-- Тесты: xUnit, Vitest/RTL, Playwright.
+- Backend: C# / .NET 10, ASP.NET Core Web API, EF Core, SQLite, ASP.NET Identity + JWT.
+- Frontend: Blazor WebAssembly, Razor Components, Tailwind CSS; состояние через DI (Scoped/Singleton).
+- AI: `IConversationService`, mock в MVP, OpenAI позже через `Microsoft.Extensions.AI`.
+- Тесты: xUnit, bUnit, Playwright.
 - Инфраструктура: Docker Compose, GitHub Actions, бесплатные тарифы.
 
 ## Архитектура
@@ -38,9 +38,10 @@ FourLingo — веб-платформа для изучения английск
 ## Команды (появятся после M0)
 
 - Backend: `dotnet build`, `dotnet test`, `dotnet run --project backend/src/FourLingo.Api`
-- Frontend: `npm install`, `npm run dev`, `npm run build`, `npm run lint`, `npm run test`
+- Frontend (Blazor): `dotnet build frontend/FourLingo.Web`, `dotnet run --project frontend/FourLingo.Web`
+- Tailwind CSS: `npm install`, `npm run build:css` (после настройки сборки)
 - Инфраструктура: `docker compose up -d`
 
 ## Текущее состояние
 
-M0: репозиторий инициализирован, документация и шаблоны добавлены. Каркас приложения ещё не создан.
+M0: репозиторий инициализирован, документация синхронизирована (Blazor, SQLite), добавлен план команды. Каркас приложения ещё не создан.

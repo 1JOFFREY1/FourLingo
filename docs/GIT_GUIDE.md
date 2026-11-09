@@ -27,7 +27,7 @@ main ──●────────────●─────────
 ### 2.1 Установить
 
 1. **Git:** https://git-scm.com/download/win (Git for Windows).
-2. **IDE:** Visual Studio 2022+ / Rider для backend, VS Code для frontend.
+2. **IDE:** Visual Studio 2022+ / Rider — для backend и Blazor-фронтенда (VS Code — опционально).
 3. **GitHub CLI (рекомендуется):** https://cli.github.com/
 
 Проверка:
@@ -422,7 +422,7 @@ git blame <file>               # кто и когда менял строки
 
 **Как хранить:**
 
-- Локально: `dotnet user-secrets` для backend, `.env.local` для frontend (в `.gitignore`).
+- Локально: `dotnet user-secrets` для backend и Blazor-фронтенда; локальные переменные окружения не коммитить.
 - CI/CD: GitHub Secrets.
 - В репозитории — только `.env.example` с пустыми значениями.
 
@@ -445,13 +445,13 @@ git blame <file>               # кто и когда менял строки
 - Не пушит напрямую в `main` (защита включена и для него).
 - Создаёт теги релизов после milestone.
 
-### Frontend-разработчики
+### Frontend-разработчики (Blazor)
 
 - Работают в своих ветках, один PR = одна задача.
 - Согласуют API-контракт с backend до реализации (Swagger/issue).
 - Прикладывают скриншоты/видео UI-изменений.
 - Не меняют backend-код без согласования.
-- Перед PR: `npm run lint`, `npm run build`, `npm run test`.
+- Перед PR: `dotnet build`, `dotnet test`; при изменении стилей — сборка Tailwind CSS.
 
 ### Тестировщик
 
