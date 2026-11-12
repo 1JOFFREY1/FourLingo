@@ -2,7 +2,7 @@
 
 Интерактивная веб-платформа для изучения английского языка. FourLingo сочетает академический подход (CEFR, контроль знаний, интервальные повторения) с мотивацией через геймификацию и ИИ-собеседника.
 
-> Статус: старт проекта. Идёт настройка репозитория и проектирование MVP.
+> Статус: M0 — каркас backend готов, frontend в разработке.
 
 ## Чем отличаемся от Duolingo
 
@@ -27,7 +27,8 @@
 
 ```
 backend/
-  FourLingo.sln
+  FourLingo.slnx
+  Directory.Build.props
   src/FourLingo.Api
   src/FourLingo.Domain
   src/FourLingo.Application
@@ -62,4 +63,35 @@ docker-compose.yml
 
 ## Быстрый старт
 
-Появится после создания каркаса приложения (см. milestone M0 в `docs/PROJECT.md`).
+Требования: .NET SDK 10.0.4xx.
+
+### Backend
+
+```powershell
+dotnet restore backend/FourLingo.slnx
+dotnet run --project backend/src/FourLingo.Api
+```
+
+- API: `http://localhost:5182`
+- Swagger: `http://localhost:5182/swagger`
+- Health: `http://localhost:5182/health`
+
+SQLite-файл создаётся автоматически при запуске в Development. Путь задаётся в `ConnectionStrings:Default` в `appsettings.json`.
+
+### Тесты
+
+```powershell
+dotnet test backend/FourLingo.slnx
+```
+
+### Docker
+
+```powershell
+docker compose up --build
+```
+
+API будет доступен на `http://localhost:8080`, база — в volume `fourlingo-data`.
+
+### Frontend
+
+Blazor-проект появится после этапа 1 (зона Анны Х. и Анастасии).

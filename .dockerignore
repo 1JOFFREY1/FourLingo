@@ -1,0 +1,11 @@
+.git
+.gitignore
+.vs
+.idea
+**/bin
+**/obj
+**/node_modules
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/TestResults
