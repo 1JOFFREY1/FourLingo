@@ -1,0 +1,53 @@
+@namespace FourLingo.UI
+
+<div class="@CssClass">
+    <div class="fl-card__body">
+        @if (!string.IsNullOrEmpty(Eyebrow) || !string.IsNullOrEmpty(Title))
+        {
+            <div class="fl-card__heading">
+                @if (!string.IsNullOrEmpty(Eyebrow))
+                {
+                    <span class="fl-card__eyebrow">@Eyebrow</span>
+                }
+                @if (!string.IsNullOrEmpty(Title))
+                {
+                    <h3 class="fl-card__title">@Title</h3>
+                }
+            </div>
+        }
+
+        <div class="fl-card__content">
+            @ChildContent
+        </div>
+    </div>
+
+    @if (Footer is not null)
+    {
+        <div class="fl-card__footer">
+            @Footer
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Короткая надпись над заголовком: уровень CEFR, модуль, статус.</summary>
+    [Parameter] public string? Eyebrow { get; set; }
+
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Состояние модуля на карте курса: определяет цвет карточки.</summary>
+    [Parameter] public LessonStatus Status { get; set; } = LessonStatus.Default;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Действия или метаданные внизу карточки, отделённые линией.</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    private string CssClass => Status switch
+    {
+        LessonStatus.Completed => "fl-card fl-card--completed",
+        LessonStatus.Available => "fl-card fl-card--available",
+        LessonStatus.Locked => "fl-card fl-card--locked",
+        _ => "fl-card",
+    };
+}

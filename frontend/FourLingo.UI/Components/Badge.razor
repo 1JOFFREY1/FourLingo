@@ -1,0 +1,19 @@
+@namespace FourLingo.UI
+
+<span class="@CssClass">
+    @if (HasDot)
+    {
+        <span class="fl-badge__dot" aria-hidden="true"></span>
+    }
+    @ChildContent
+</span>
+
+@code {
+    [Parameter] public BadgeVariant Variant { get; set; } = BadgeVariant.Neutral;
+    [Parameter] public ControlSize Size { get; set; } = ControlSize.Small;
+    [Parameter] public bool HasDot { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string CssClass =>
+        $"fl-badge fl-badge--{Variant.ToString().ToLowerInvariant()} fl-badge--{Size.ToString().ToLowerInvariant()}";
+}

@@ -1,0 +1,123 @@
+﻿@page "/"
+
+<PageTitle>FourLingo UI-kit</PageTitle>
+
+<ComponentsGallery />
+@*
+<h1>UI-kit</h1>
+<p class="gallery__lead">
+    Базовые компоненты интерфейса FourLingo: кнопки, поля и карточки.
+    Стили собраны из дизайн-токенов, адаптивная база работает от 360 px.
+</p>
+
+<section class="gallery__section">
+    <h2>Кнопки</h2>
+
+    <h3 class="gallery__subtitle">Варианты</h3>
+    <div class="fl-row">
+        <Button Variant="ButtonVariant.Primary">Начать урок</Button>
+        <Button Variant="ButtonVariant.Secondary">Продолжить позже</Button>
+        <Button Variant="ButtonVariant.Ghost">Отмена</Button>
+        <Button Variant="ButtonVariant.Danger">Удалить прогресс</Button>
+    </div>
+
+    <h3 class="gallery__subtitle">Размеры</h3>
+    <div class="fl-row">
+        <Button Size="ControlSize.Small">Small</Button>
+        <Button Size="ControlSize.Medium">Medium</Button>
+        <Button Size="ControlSize.Large">Large</Button>
+    </div>
+
+    <h3 class="gallery__subtitle">Состояния</h3>
+    <div class="fl-row">
+        <Button OnClick="() => Clicks++">Нажата @Clicks раз</Button>
+        <Button Variant="ButtonVariant.Secondary" IsDisabled="true">Неактивна</Button>
+    </div>
+
+    <div class="fl-container-narrow">
+        <Button IsBlock="true">Во всю ширину</Button>
+    </div>
+</section>
+
+<section class="gallery__section">
+    <h2>Поля</h2>
+
+    <div class="fl-stack gallery__form">
+        <TextField Label="Имя"
+                   @bind-Value="_name"
+                   Placeholder="Анна"
+                   HelperText="Как обращаться к вам в уроках"
+                   ErrorText="@_nameError"
+                   IsRequired="true" />
+
+        <TextField Label="Email"
+                   @bind-Value="_email"
+                   Type="email"
+                   Placeholder="anna@example.com"
+                   HelperText="Нужен для подтверждения регистрации" />
+
+        <TextField Label="Ответ ученика"
+                   @bind-Value="_answer"
+                   IsMultiline="true"
+                   Rows="3"
+                   Placeholder="Translate the sentence"
+                   HelperText="Ответ проверяется на сервере" />
+
+        <div class="fl-row">
+            <Button OnClick="SubmitForm">Проверить форму</Button>
+            <Button Variant="ButtonVariant.Ghost" OnClick="ResetForm">Сбросить</Button>
+        </div>
+    </div>
+
+    <h3 class="gallery__subtitle">Готовые состояния</h3>
+    <div class="fl-grid">
+        <TextField Label="Поле с ошибкой" Value="wrong answer" ErrorText="Проверьте транскрипцию" />
+        <TextField Label="Отключённое поле" Value="только для чтения" IsDisabled="true" />
+        <TextField Label="Крупное поле" Size="ControlSize.Large" Value="b1" />
+    </div>
+</section>
+
+<section class="gallery__section">
+    <h2>Карточки модулей</h2>
+    <p class="gallery__lead">Состояния с карты курса: пройдено (оранжевый), доступно (зелёный), заблокировано (серый).</p>
+
+    <div class="fl-grid">
+        <Card Eyebrow="Пройден" Title="Основы" Status="LessonStatus.Completed">
+            <ChildContent>
+                <p>12 уроков, 40 слов, базовые фразы для первого разговора.</p>
+            </ChildContent>
+        </Card>
+
+        <Card Eyebrow="Доступен" Title="Животные" Status="LessonStatus.Available">
+            <ChildContent>
+                <p>Лексика животных, множественное число, артикли a / an.</p>
+            </ChildContent>
+        </Card>
+
+        <Card Eyebrow="Доступен" Title="Еда" Status="LessonStatus.Available">
+            <ChildContent>
+                <p>Названия продуктов и вежливые просьбы в кафе.</p>
+            </ChildContent>
+        </Card>
+
+        <Card Eyebrow="Заблокирован" Title="Фразы" Status="LessonStatus.Locked">
+            <ChildContent>
+                <p>Откроется после модуля «Еда».</p>
+            </ChildContent>
+        </Card>
+    </div>
+
+    <h3 class="gallery__subtitle">Обычная карточка</h3>
+    <div class="fl-grid">
+        <Card Title="Прогресс недели">
+            <ChildContent>
+                <p>Стрик 4 дня, дневная цель 50 XP выполнена на 60%.</p>
+            </ChildContent>
+            <Footer>
+                <Button Size="ControlSize.Small" Variant="ButtonVariant.Ghost">Открыть дашборд</Button>
+            </Footer>
+        </Card>
+    </div>
+</section>
+
+*@

@@ -1,0 +1,92 @@
+@namespace FourLingo.UI
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="fl-dialog-backdrop" hidden="@(!IsOpen)">
+    <section @ref="_dialog"
+             class="fl-dialog"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="@_titleId"
+             tabindex="-1"
+             @onkeydown="HandleKeyDown">
+        <header class="fl-dialog__header">
+            <h2 id="@_titleId" class="fl-dialog__title">@Title</h2>
+            <button class="fl-dialog__close"
+                    type="button"
+                    aria-label="Закрыть диалог"
+                    @onclick="OnClose">
+                <span aria-hidden="true">×</span>
+            </button>
+        </header>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <p class="fl-dialog__description">@Description</p>
+        }
+        <div class="fl-dialog__content">
+            @ChildContent
+        </div>
+        @if (Footer is not null)
+        {
+            <footer class="fl-dialog__footer">
+                @Footer
+            </footer>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string _titleId = $"fl-dialog-title-{Guid.NewGuid():N}";
+    private ElementReference _dialog;
+    private IJSObjectReference? _module;
+    private bool _isActive;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen == _isActive)
+        {
+            return;
+        }
+
+        _module ??= await JS.InvokeAsync<IJSObjectReference>(
+            "import",
+            "./_content/FourLingo.UI/dialog.js");
+
+        if (IsOpen)
+        {
+            await _module.InvokeVoidAsync("activateDialog", _dialog);
+        }
+        else
+        {
+            await _module.InvokeVoidAsync("deactivateDialog", _dialog);
+        }
+
+        _isActive = IsOpen;
+    }
+
+    private Task HandleKeyDown(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null)
+        {
+            return;
+        }
+
+        if (_isActive)
+        {
+            await _module.InvokeVoidAsync("deactivateDialog", _dialog);
+        }
+
+        await _module.DisposeAsync();
+    }
+}

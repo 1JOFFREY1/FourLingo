@@ -1,0 +1,37 @@
+@namespace FourLingo.UI
+
+<div class="@CssClass"
+     role="progressbar"
+     aria-label="@Label"
+     aria-valuemin="0"
+     aria-valuemax="@SafeMax"
+     aria-valuenow="@(!IsIndeterminate ? SafeCurrent : null)"
+     aria-valuetext="@AriaValueText">
+    <div class="fl-progress__track">
+        <div class="fl-progress__fill" style="@FillStyle"></div>
+    </div>
+    @if (ShowValue && !IsIndeterminate)
+    {
+        <span class="fl-progress__value">@Percent.ToString("0")%</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Max { get; set; } = 100;
+    [Parameter] public bool IsIndeterminate { get; set; }
+    [Parameter] public bool ShowValue { get; set; }
+    [Parameter] public ControlSize Size { get; set; } = ControlSize.Medium;
+
+    private double SafeMax => double.IsFinite(Max) && Max > 0 ? Max : 100;
+    private double SafeCurrent => double.IsFinite(Value) ? Math.Clamp(Value, 0, SafeMax) : 0;
+    private double Percent => SafeCurrent / SafeMax * 100;
+    private string? AriaValueText => IsIndeterminate ? "Выполняется" : $"{Percent:0}%";
+    private string FillStyle => IsIndeterminate
+        ? string.Empty
+        : $"width: {Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+    private string CssClass =>
+        $"fl-progress fl-progress--{Size.ToString().ToLowerInvariant()}" +
+        (IsIndeterminate ? " fl-progress--indeterminate" : string.Empty);
+}

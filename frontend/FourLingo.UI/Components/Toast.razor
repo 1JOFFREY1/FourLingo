@@ -1,0 +1,20 @@
+@namespace FourLingo.UI
+
+@if (IsVisible)
+{
+    <div class="fl-toast-region" role="region" aria-label="Уведомления">
+        <Alert Variant="Variant"
+               Title="@Title"
+               Message="@Message"
+               IsDismissible="true"
+               OnDismiss="OnDismiss" />
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public AlertVariant Variant { get; set; } = AlertVariant.Success;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+}

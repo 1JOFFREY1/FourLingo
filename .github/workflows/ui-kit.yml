@@ -1,0 +1,50 @@
+name: UI-kit
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ui-kit.yml"
+      - "frontend/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ui-kit.yml"
+      - "frontend/**"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Build Tailwind theme
+        run: npm run build:css
+        working-directory: frontend
+
+      - name: Verify color contrast
+        run: npm run test:contrast
+        working-directory: frontend
+
+      - name: Verify generated Tailwind CSS
+        run: git diff --exit-code -- frontend/FourLingo.UI/wwwroot/tailwind.css
+
+      - name: Build showcase
+        run: dotnet build frontend/FourLingo.UI.Showcase --configuration Release
+
+      - name: Run component tests
+        run: dotnet test frontend/FourLingo.UI.Tests --configuration Release

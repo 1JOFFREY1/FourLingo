@@ -1,0 +1,20 @@
+@namespace FourLingo.UI
+
+@if (string.IsNullOrWhiteSpace(Label))
+{
+    <span class="@CssClass" aria-hidden="true"></span>
+}
+else
+{
+    <span class="fl-spinner-group" role="status">
+        <span class="@CssClass" aria-hidden="true"></span>
+        <span class="fl-visually-hidden">@Label</span>
+    </span>
+}
+
+@code {
+    [Parameter] public ControlSize Size { get; set; } = ControlSize.Medium;
+    [Parameter] public string? Label { get; set; }
+
+    private string CssClass => $"fl-spinner fl-spinner--{Size.ToString().ToLowerInvariant()}";
+}

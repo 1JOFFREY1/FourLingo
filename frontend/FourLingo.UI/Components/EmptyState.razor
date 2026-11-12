@@ -1,0 +1,23 @@
+@namespace FourLingo.UI
+
+<section class="fl-empty-state" role="status">
+    <div class="fl-empty-state__icon" aria-hidden="true">@Icon</div>
+    <h3 class="fl-empty-state__title">@Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="fl-empty-state__description">@Description</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="fl-empty-state__actions">
+            @ChildContent
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string Icon { get; set; } = "—";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

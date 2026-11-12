@@ -1,0 +1,12 @@
+{
+  "name": "fourlingo-frontend",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./tailwind.css -o ./FourLingo.UI/wwwroot/tailwind.css --minify",
+    "test:contrast": "node ./scripts/check-contrast.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.11",
+    "tailwindcss": "^4.1.11"
+  }
+}
