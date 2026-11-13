@@ -3,3 +3,12 @@
 @source "../**/*.razor";
 @source "../**/*.html";
 @source "../**/*.cs";
+
+@theme {
+    --color-cream-100: #fbf4e6;
+    --color-navy-900: #1e2533;
+    --color-brand-500: #21a63a;
+    --color-brand-600: #1c8f32;
+    --color-accent-500: #f97316;
+    --color-info-500: #4c9ff3;
+}
