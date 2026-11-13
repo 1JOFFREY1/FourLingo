@@ -10,5 +10,7 @@ public sealed class AppUser : IdentityUser<Guid>
 
     public int DailyGoalXp { get; set; } = 20;
 
+    public int Level { get; set; } = 1;
+
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
