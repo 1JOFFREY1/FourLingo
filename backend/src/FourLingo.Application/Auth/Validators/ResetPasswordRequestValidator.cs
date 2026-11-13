@@ -15,10 +15,6 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
             .NotEmpty().WithMessage("Токен обязателен.");
 
         RuleFor(request => request.NewPassword)
-            .NotEmpty().WithMessage("Пароль обязателен.")
-            .MinimumLength(8).WithMessage("Пароль должен содержать минимум 8 символов.")
-            .MaximumLength(128).WithMessage("Пароль не должен превышать 128 символов.")
-            .Matches("[A-Za-z]").WithMessage("Пароль должен содержать минимум одну букву.")
-            .Matches("[0-9]").WithMessage("Пароль должен содержать минимум одну цифру.");
+            .NotEmpty().WithMessage("Пароль обязателен.");
     }
 }

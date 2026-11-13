@@ -7,16 +7,13 @@ public sealed class ResetPasswordRequestValidatorTests
 {
     private readonly ResetPasswordRequestValidator _validator = new();
 
-    [Theory]
-    [InlineData("short1")]
-    [InlineData("onlyletters")]
-    [InlineData("12345678")]
-    public void NewPasswordIsInvalidWhenPolicyIsViolated(string password)
+    [Fact]
+    public void NewPasswordIsRequired()
     {
         var request = new ResetPasswordRequest(
             "student@example.com",
             "token",
-            password);
+            string.Empty);
 
         var result = _validator.Validate(request);
 

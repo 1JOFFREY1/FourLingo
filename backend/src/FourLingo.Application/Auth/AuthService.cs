@@ -149,6 +149,11 @@ public sealed class AuthService(
             return ResetPasswordResult.Failure(AuthErrorCodes.ExpiredToken);
         }
 
+        if (!PasswordPolicy.IsValid(request.NewPassword))
+        {
+            return ResetPasswordResult.Failure(AuthErrorCodes.WeakPassword);
+        }
+
         var reset = await identity.ResetPasswordAsync(
             userId.Value,
             identityToken,

@@ -69,6 +69,30 @@ public sealed class PasswordResetEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task ResetPasswordWithWeakPasswordReturnsWeakPassword()
+    {
+        var email = await RegisterAndConfirmAsync();
+        await _client.PostAsJsonAsync(
+            "/api/v1/auth/forgot-password",
+            new { email });
+
+        var message = _factory.EmailSender.ResetSent
+            .Single(item => item.Email == email);
+
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/auth/reset-password",
+            new
+            {
+                email,
+                token = message.Token,
+                newPassword = "12345678"
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("weak_password", await GetCodeAsync(response));
+    }
+
+    [Fact]
     public async Task ResetPasswordWithInvalidTokenReturnsInvalidToken()
     {
         var email = await RegisterAndConfirmAsync();
