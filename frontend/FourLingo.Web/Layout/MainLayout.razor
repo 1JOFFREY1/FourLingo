@@ -1,3 +1,22 @@
 ﻿@inherits LayoutComponentBase
 
-@Body
+<div class="flex min-h-screen flex-col bg-slate-100 text-slate-900">
+    <header class="sticky top-0 z-10 border-b border-slate-200 bg-white">
+        <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
+            <a href="/" class="text-lg font-extrabold tracking-tight text-indigo-700">FourLingo</a>
+            <NavLink href="/courses" class="text-sm text-slate-600 hover:text-slate-900" ActiveClass="font-semibold text-indigo-700">Каталог</NavLink>
+            <NavLink href="/progress" class="text-sm text-slate-600 hover:text-slate-900" ActiveClass="font-semibold text-indigo-700">Прогресс</NavLink>
+            <NavLink href="/review" class="text-sm text-slate-600 hover:text-slate-900" ActiveClass="font-semibold text-indigo-700">Повторение</NavLink>
+            <NavLink href="/profile" class="text-sm text-slate-600 hover:text-slate-900" ActiveClass="font-semibold text-indigo-700">Профиль</NavLink>
+            <NavLink href="/admin" class="text-sm text-slate-600 hover:text-slate-900" ActiveClass="font-semibold text-indigo-700">Админка</NavLink>
+        </nav>
+    </header>
+
+    <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        @Body
+    </main>
+
+    <footer class="border-t border-slate-200 py-4 text-center text-sm text-slate-500">
+        FourLingo — учим английский вместе
+    </footer>
+</div>

@@ -1,0 +1,19 @@
+<div class="rounded-xl border border-slate-200 bg-white p-8 text-center">
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+        <p class="font-semibold text-slate-800">@Title</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Text))
+    {
+        <p class="mt-1 text-sm text-slate-500">@Text</p>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+
+    [Parameter] public string? Text { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,18 @@
+<div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+    <span class="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+        Появится на этапе @Stage
+    </span>
+    <h2 class="mt-4 text-xl font-bold text-slate-900">@Title</h2>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="mt-2 text-slate-600">@Description</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int Stage { get; set; }
+
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public string? Description { get; set; }
+}

@@ -1,7 +1,66 @@
 ﻿@page "/"
+@inject ApiClient Api
 
-<PageTitle>Home</PageTitle>
+<PageTitle>FourLingo — главная</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1 class="text-3xl font-extrabold tracking-tight">Добро пожаловать в FourLingo</h1>
+<p class="mt-2 max-w-2xl text-slate-600">
+    Платформа для изучения английского: уроки по уровням CEFR, интервальные повторения,
+    ИИ-собеседник и прозрачный прогресс.
+</p>
 
-Welcome to your new app.
+<section class="mt-10">
+    <h2 class="text-lg font-semibold">Статус API</h2>
+    <div class="mt-3">
+        @switch (_status)
+        {
+            case LoadStatus.Loading:
+                <LoadingState Text="Проверяем API…" />
+                break;
+            case LoadStatus.Success:
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
+                    <p class="font-semibold text-emerald-800">API доступен</p>
+                    <p class="mt-1 text-sm text-emerald-700">Ответ /health: @_health</p>
+                </div>
+                break;
+            case LoadStatus.Error:
+                <ErrorState Message="@_error" OnRetry="LoadAsync" />
+                break;
+        }
+    </div>
+</section>
+
+@code {
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _health;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        try
+        {
+            _health = await Api.GetStringAsync("health");
+            _status = LoadStatus.Success;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private enum LoadStatus
+    {
+        Loading,
+        Success,
+        Error
+    }
+}
