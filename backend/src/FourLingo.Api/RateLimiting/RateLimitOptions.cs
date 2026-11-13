@@ -11,4 +11,6 @@ public sealed class RateLimitOptions
     public int RefreshPermitLimit { get; set; } = 30;
 
     public int ResendConfirmationPermitLimit { get; set; } = 3;
+
+    public int ForgotPasswordPermitLimit { get; set; } = 3;
 }

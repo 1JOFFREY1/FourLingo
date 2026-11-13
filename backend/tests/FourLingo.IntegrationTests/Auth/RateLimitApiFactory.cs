@@ -18,7 +18,8 @@ public sealed class RateLimitApiFactory : ApiFactory
                 LoginPermitLimit = 2,
                 RegisterPermitLimit = 1000,
                 RefreshPermitLimit = 1000,
-                ResendConfirmationPermitLimit = 1000
+                ResendConfirmationPermitLimit = 1000,
+                ForgotPasswordPermitLimit = 1000
             });
         });
     }

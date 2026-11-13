@@ -32,7 +32,7 @@ public sealed class AuthController(
                     "Пользователь с таким email уже существует.")
                 : ApiProblem(
                     result.ErrorCode == AuthErrorCodes.EmailSendFailed
-                        ? StatusCodes.Status500InternalServerError
+                        ? StatusCodes.Status502BadGateway
                         : StatusCodes.Status400BadRequest,
                     result.ErrorCode ?? AuthErrorCodes.RegistrationFailed,
                     "Не удалось зарегистрировать пользователя.");
@@ -72,6 +72,50 @@ public sealed class AuthController(
         await authService.ResendConfirmationAsync(request, cancellationToken);
 
         return Accepted();
+    }
+
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimitPolicies.ForgotPassword)]
+    [ServiceFilter(typeof(ValidationFilter<ForgotPasswordRequest>))]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await authService.ForgotPasswordAsync(request, cancellationToken);
+
+        return Accepted();
+    }
+
+    [HttpPost("reset-password")]
+    [ServiceFilter(typeof(ValidationFilter<ResetPasswordRequest>))]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.ResetPasswordAsync(
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return result.ErrorCode switch
+            {
+                AuthErrorCodes.ExpiredToken => ApiProblem(
+                    StatusCodes.Status400BadRequest,
+                    AuthErrorCodes.ExpiredToken,
+                    "Ссылка сброса пароля истекла."),
+                AuthErrorCodes.WeakPassword => ApiProblem(
+                    StatusCodes.Status400BadRequest,
+                    AuthErrorCodes.WeakPassword,
+                    "Пароль не соответствует политике."),
+                _ => ApiProblem(
+                    StatusCodes.Status400BadRequest,
+                    result.ErrorCode ?? AuthErrorCodes.InvalidToken,
+                    "Ссылка сброса пароля недействительна.")
+            };
+        }
+
+        return NoContent();
     }
 
     [HttpPost("login")]
@@ -158,20 +202,10 @@ public sealed class AuthController(
         Response.Cookies.Append(
             AuthCookies.RefreshToken,
             refreshToken.Token,
-            CreateCookieOptions(refreshToken.ExpiresAtUtc));
+            AuthCookieOptions.Create(environment, refreshToken.ExpiresAtUtc));
 
     private void ClearRefreshCookie() =>
         Response.Cookies.Delete(
             AuthCookies.RefreshToken,
-            CreateCookieOptions(null));
-
-    private CookieOptions CreateCookieOptions(DateTimeOffset? expiresAt) => new()
-    {
-        HttpOnly = true,
-        Secure = !environment.IsDevelopment(),
-        SameSite = SameSiteMode.Lax,
-        Path = AuthCookies.Path,
-        Expires = expiresAt,
-        IsEssential = true
-    };
+            AuthCookieOptions.Create(environment, null));
 }

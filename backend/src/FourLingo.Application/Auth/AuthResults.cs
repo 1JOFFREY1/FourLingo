@@ -6,6 +6,10 @@ public static class AuthErrorCodes
 
     public const string InvalidToken = "invalid_token";
 
+    public const string ExpiredToken = "expired_token";
+
+    public const string WeakPassword = "weak_password";
+
     public const string RegistrationFailed = "registration_failed";
 
     public const string EmailSendFailed = "email_send_failed";
@@ -37,6 +41,13 @@ public sealed record ConfirmEmailResult(bool Succeeded, string? ErrorCode)
     public static ConfirmEmailResult Success() => new(true, null);
 
     public static ConfirmEmailResult Failure(string errorCode) => new(false, errorCode);
+}
+
+public sealed record ResetPasswordResult(bool Succeeded, string? ErrorCode)
+{
+    public static ResetPasswordResult Success() => new(true, null);
+
+    public static ResetPasswordResult Failure(string errorCode) => new(false, errorCode);
 }
 
 public sealed record LoginResult(

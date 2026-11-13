@@ -2,11 +2,22 @@ using FourLingo.Application.Abstractions;
 
 namespace FourLingo.IntegrationTests.Auth;
 
-public sealed record ConfirmationEmail(string Email, Guid UserId, string Token);
+public sealed record ConfirmationEmail(
+    string Email,
+    Guid UserId,
+    string Token,
+    string Link);
 
-public sealed class CapturingEmailSender : IEmailSender
+public sealed record PasswordResetEmail(
+    string Email,
+    Guid UserId,
+    string Token,
+    string Link);
+
+public sealed class CapturingEmailSender(IEmailLinkBuilder links) : IEmailSender
 {
     private readonly List<ConfirmationEmail> _sent = [];
+    private readonly List<PasswordResetEmail> _resetSent = [];
 
     public IReadOnlyList<ConfirmationEmail> Sent
     {
@@ -19,15 +30,52 @@ public sealed class CapturingEmailSender : IEmailSender
         }
     }
 
+    public IReadOnlyList<PasswordResetEmail> ResetSent
+    {
+        get
+        {
+            lock (_resetSent)
+            {
+                return _resetSent.ToArray();
+            }
+        }
+    }
+
     public Task SendEmailConfirmationAsync(
         string email,
         Guid userId,
         string token,
         CancellationToken cancellationToken = default)
     {
+        var message = new ConfirmationEmail(
+            email,
+            userId,
+            token,
+            links.BuildEmailConfirmationLink(userId, token));
+
         lock (_sent)
         {
-            _sent.Add(new ConfirmationEmail(email, userId, token));
+            _sent.Add(message);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task SendPasswordResetAsync(
+        string email,
+        Guid userId,
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        var message = new PasswordResetEmail(
+            email,
+            userId,
+            token,
+            links.BuildPasswordResetLink(email, token));
+
+        lock (_resetSent)
+        {
+            _resetSent.Add(message);
         }
 
         return Task.CompletedTask;

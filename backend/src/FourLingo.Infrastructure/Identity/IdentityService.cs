@@ -80,6 +80,32 @@ public sealed class IdentityService(UserManager<AppUser> userManager) : IIdentit
         return ToOperationResult(result);
     }
 
+    public async Task<string?> GeneratePasswordResetTokenAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        return user is null
+            ? null
+            : await userManager.GeneratePasswordResetTokenAsync(user);
+    }
+
+    public async Task<OperationResult> ResetPasswordAsync(
+        Guid userId,
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return OperationResult.Failure("InvalidToken");
+        }
+
+        var result = await userManager.ResetPasswordAsync(user, token, newPassword);
+        return ToOperationResult(result);
+    }
+
     public async Task<CredentialCheckResult> CheckPasswordAsync(
         string email,
         string password,

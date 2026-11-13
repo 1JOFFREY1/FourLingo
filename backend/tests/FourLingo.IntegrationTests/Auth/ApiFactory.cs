@@ -15,7 +15,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         Path.GetTempPath(),
         $"fourlingo-tests-{Guid.NewGuid():N}.db");
 
-    public CapturingEmailSender EmailSender { get; } = new();
+    public CapturingEmailSender EmailSender =>
+        Services.GetRequiredService<CapturingEmailSender>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -33,11 +34,16 @@ public class ApiFactory : WebApplicationFactory<Program>
                 LoginPermitLimit = 1000,
                 RegisterPermitLimit = 1000,
                 RefreshPermitLimit = 1000,
-                ResendConfirmationPermitLimit = 1000
+                ResendConfirmationPermitLimit = 1000,
+                ForgotPasswordPermitLimit = 1000
             });
 
             services.RemoveAll<IEmailSender>();
-            services.AddSingleton<IEmailSender>(EmailSender);
+            services.AddSingleton<CapturingEmailSender>(provider =>
+                new CapturingEmailSender(
+                    provider.GetRequiredService<IEmailLinkBuilder>()));
+            services.AddSingleton<IEmailSender>(provider =>
+                provider.GetRequiredService<CapturingEmailSender>());
         });
     }
 

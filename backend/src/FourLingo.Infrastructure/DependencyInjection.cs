@@ -18,9 +18,6 @@ namespace FourLingo.Infrastructure;
 
 public static class DependencyInjection
 {
-    private const string DevelopmentSigningKey =
-        "fourlingo-development-signing-key-change-me-2026";
-
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -39,13 +36,10 @@ public static class DependencyInjection
 
         if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))
         {
-            if (!environment.IsDevelopment())
-            {
-                throw new InvalidOperationException(
-                    "Jwt:SigningKey is not configured.");
-            }
-
-            jwtOptions.SigningKey = DevelopmentSigningKey;
+            throw new InvalidOperationException(
+                environment.IsDevelopment()
+                    ? "Jwt:SigningKey is not configured for development."
+                    : "Jwt:SigningKey is not configured.");
         }
 
         if (Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
@@ -121,6 +115,7 @@ public static class DependencyInjection
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<IEmailSender, LogEmailSender>();
+        services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();

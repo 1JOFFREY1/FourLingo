@@ -7,4 +7,10 @@ public interface IEmailSender
         Guid userId,
         string token,
         CancellationToken cancellationToken = default);
+
+    Task SendPasswordResetAsync(
+        string email,
+        Guid userId,
+        string token,
+        CancellationToken cancellationToken = default);
 }

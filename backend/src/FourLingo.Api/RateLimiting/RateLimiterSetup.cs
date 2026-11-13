@@ -82,6 +82,14 @@ public static class RateLimiterSetup
                     RateLimitPolicies.ResendConfirmation,
                     options => options.ResendConfirmationPermitLimit,
                     TimeSpan.FromHours(1)));
+
+            limiter.AddPolicy(
+                RateLimitPolicies.ForgotPassword,
+                context => CreatePartition(
+                    context,
+                    RateLimitPolicies.ForgotPassword,
+                    options => options.ForgotPasswordPermitLimit,
+                    TimeSpan.FromHours(1)));
         });
 
         return services;
@@ -104,6 +112,7 @@ public static class RateLimiterSetup
             RateLimitPolicies.Register => ip,
             RateLimitPolicies.Refresh => $"{ip}:{session ?? "anonymous"}",
             RateLimitPolicies.ResendConfirmation => $"{ip}:{email ?? "unknown"}",
+            RateLimitPolicies.ForgotPassword => $"{ip}:{email ?? "unknown"}",
             _ => ip
         };
 
