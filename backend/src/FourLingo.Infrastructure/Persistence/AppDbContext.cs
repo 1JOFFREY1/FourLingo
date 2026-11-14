@@ -15,6 +15,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         base.OnModelCreating(builder);
 
+        builder.Entity<AppUser>(user =>
+        {
+            user.Property(item => item.Level).HasDefaultValue(1);
+        });
+
         builder.Entity<RefreshToken>(token =>
         {
             token.ToTable("RefreshTokens");

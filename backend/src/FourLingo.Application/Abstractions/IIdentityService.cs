@@ -30,6 +30,16 @@ public interface IIdentityService
         string token,
         CancellationToken cancellationToken = default);
 
+    Task<string?> GeneratePasswordResetTokenAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<OperationResult> ResetPasswordAsync(
+        Guid userId,
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default);
+
     Task<CredentialCheckResult> CheckPasswordAsync(
         string email,
         string password,

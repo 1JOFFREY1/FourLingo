@@ -123,6 +123,13 @@ public sealed class LoginEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
 
         var logout = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        var clearedCookie = logout.Headers
+            .GetValues("Set-Cookie")
+            .Single(value => value.StartsWith(
+                "refresh_token=",
+                StringComparison.OrdinalIgnoreCase));
+        Assert.StartsWith("refresh_token=;", clearedCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("expires=Thu, 01 Jan 1970", clearedCookie, StringComparison.OrdinalIgnoreCase);
 
         var refresh = await RefreshWithCookieAsync(_rawClient, refreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);

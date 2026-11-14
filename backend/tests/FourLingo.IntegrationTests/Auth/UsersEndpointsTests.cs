@@ -40,6 +40,7 @@ public sealed class UsersEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal("Анна", profile.DisplayName);
         Assert.Contains("Student", profile.Roles);
         Assert.Equal(20, profile.DailyGoalXp);
+        Assert.Equal(1, profile.Level);
         Assert.True(profile.EmailConfirmed);
     }
 
@@ -55,7 +56,8 @@ public sealed class UsersEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
             {
                 displayName = "Анна Х.",
                 timeZone = "Europe/Minsk",
-                dailyGoalXp = 80
+                dailyGoalXp = 80,
+                level = 3
             });
 
         Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
@@ -65,12 +67,14 @@ public sealed class UsersEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal("Анна Х.", updated.DisplayName);
         Assert.Equal("Europe/Minsk", updated.TimeZone);
         Assert.Equal(80, updated.DailyGoalXp);
+        Assert.Equal(3, updated.Level);
 
         var profile = await (await GetProfileAsync(accessToken))
             .Content.ReadFromJsonAsync<UserProfileResponse>();
         Assert.NotNull(profile);
         Assert.Equal("Анна Х.", profile.DisplayName);
         Assert.Equal(80, profile.DailyGoalXp);
+        Assert.Equal(3, profile.Level);
     }
 
     [Fact]
@@ -106,6 +110,18 @@ public sealed class UsersEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
         var response = await PatchProfileAsync(
             accessToken,
             new { timeZone = "Mars/Olympus" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("validation_error", await GetCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task PatchWithInvalidLevelReturnsValidationError()
+    {
+        var (email, password) = await RegisterAndConfirmAsync();
+        var accessToken = await LoginAsync(email, password);
+
+        var response = await PatchProfileAsync(accessToken, new { level = 6 });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("validation_error", await GetCodeAsync(response));

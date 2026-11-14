@@ -10,7 +10,8 @@ public sealed class UpdateProfileRequestValidatorTests
     [Fact]
     public void EmptyRequestIsInvalid()
     {
-        var result = _validator.Validate(new UpdateProfileRequest(null, null, null));
+        var result = _validator.Validate(
+            new UpdateProfileRequest(null, null, null, null));
 
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, error => error.PropertyName == "request");
@@ -19,7 +20,7 @@ public sealed class UpdateProfileRequestValidatorTests
     [Fact]
     public void RequestIsValidWhenAllFieldsAreCorrect()
     {
-        var request = new UpdateProfileRequest("Анна Х.", "Europe/Minsk", 80);
+        var request = new UpdateProfileRequest("Анна Х.", "Europe/Minsk", 80, 3);
 
         var result = _validator.Validate(request);
 
@@ -31,7 +32,7 @@ public sealed class UpdateProfileRequestValidatorTests
     [InlineData("")]
     public void DisplayNameIsInvalidWhenTooShort(string displayName)
     {
-        var request = new UpdateProfileRequest(displayName, null, null);
+        var request = new UpdateProfileRequest(displayName, null, null, null);
 
         var result = _validator.Validate(request);
 
@@ -46,7 +47,7 @@ public sealed class UpdateProfileRequestValidatorTests
     [InlineData("Not/AZone")]
     public void TimeZoneIsInvalidWhenUnknown(string timeZone)
     {
-        var request = new UpdateProfileRequest(null, timeZone, null);
+        var request = new UpdateProfileRequest(null, timeZone, null, null);
 
         var result = _validator.Validate(request);
 
@@ -63,7 +64,7 @@ public sealed class UpdateProfileRequestValidatorTests
     [InlineData(75)]
     public void DailyGoalIsInvalidWhenOutOfRangeOrNotMultipleOfTen(int dailyGoalXp)
     {
-        var request = new UpdateProfileRequest(null, null, dailyGoalXp);
+        var request = new UpdateProfileRequest(null, null, dailyGoalXp, null);
 
         var result = _validator.Validate(request);
 
@@ -71,5 +72,20 @@ public sealed class UpdateProfileRequestValidatorTests
         Assert.Contains(
             result.Errors,
             error => error.PropertyName == nameof(UpdateProfileRequest.DailyGoalXp));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public void LevelIsInvalidWhenOutOfRange(int level)
+    {
+        var request = new UpdateProfileRequest(null, null, null, level);
+
+        var result = _validator.Validate(request);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(
+            result.Errors,
+            error => error.PropertyName == nameof(UpdateProfileRequest.Level));
     }
 }

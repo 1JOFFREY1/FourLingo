@@ -9,6 +9,8 @@ public static class RateLimitPolicies
     public const string Refresh = "auth-refresh";
 
     public const string ResendConfirmation = "auth-resend-confirmation";
+
+    public const string ForgotPassword = "auth-forgot-password";
 }
 
 public static class RateLimitKeys

@@ -43,6 +43,11 @@ public sealed class UserProfileService(UserManager<AppUser> userManager)
             user.DailyGoalXp = request.DailyGoalXp.Value;
         }
 
+        if (request.Level is not null)
+        {
+            user.Level = request.Level.Value;
+        }
+
         var result = await userManager.UpdateAsync(user);
         if (!result.Succeeded)
         {
@@ -63,6 +68,7 @@ public sealed class UserProfileService(UserManager<AppUser> userManager)
             roles.ToArray(),
             user.TimeZoneId,
             user.DailyGoalXp,
+            user.Level,
             user.EmailConfirmed,
             user.CreatedAtUtc);
     }

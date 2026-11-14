@@ -10,6 +10,7 @@ public sealed class AuthService(
     IRefreshTokenService refreshTokenService,
     TimeProvider timeProvider) : IAuthService
 {
+    private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromHours(1);
     public async Task<RegisterResult> RegisterAsync(
         RegisterRequest request,
         CancellationToken cancellationToken = default)
@@ -89,6 +90,89 @@ public sealed class AuthService(
         }
 
         await SendConfirmationAsync(userId.Value, email, cancellationToken);
+    }
+
+    public async Task ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeEmail(request.Email);
+        var userId = await identity.FindUserIdByEmailAsync(email, cancellationToken);
+
+        if (userId is null)
+        {
+            return;
+        }
+
+        var token = await identity.GeneratePasswordResetTokenAsync(
+            userId.Value,
+            cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return;
+        }
+
+        var wrappedToken = PasswordResetToken.Wrap(
+            token,
+            timeProvider.GetUtcNow().Add(PasswordResetTokenLifetime));
+
+        await emailSender.SendPasswordResetAsync(
+            email,
+            userId.Value,
+            wrappedToken,
+            cancellationToken);
+    }
+
+    public async Task<ResetPasswordResult> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeEmail(request.Email);
+        var userId = await identity.FindUserIdByEmailAsync(email, cancellationToken);
+
+        if (userId is null)
+        {
+            return ResetPasswordResult.Failure(AuthErrorCodes.InvalidToken);
+        }
+
+        if (!PasswordResetToken.TryUnwrap(
+            request.Token,
+            out var identityToken,
+            out var expiresAt))
+        {
+            return ResetPasswordResult.Failure(AuthErrorCodes.InvalidToken);
+        }
+
+        if (expiresAt <= timeProvider.GetUtcNow())
+        {
+            return ResetPasswordResult.Failure(AuthErrorCodes.ExpiredToken);
+        }
+
+        if (!PasswordPolicy.IsValid(request.NewPassword))
+        {
+            return ResetPasswordResult.Failure(AuthErrorCodes.WeakPassword);
+        }
+
+        var reset = await identity.ResetPasswordAsync(
+            userId.Value,
+            identityToken,
+            request.NewPassword,
+            cancellationToken);
+
+        if (!reset.Succeeded)
+        {
+            return reset.Errors.Any(error =>
+                error.StartsWith("Password", StringComparison.Ordinal))
+                ? ResetPasswordResult.Failure(AuthErrorCodes.WeakPassword)
+                : ResetPasswordResult.Failure(AuthErrorCodes.InvalidToken);
+        }
+
+        await refreshTokenService.RevokeAllForUserAsync(
+            userId.Value,
+            cancellationToken);
+
+        return ResetPasswordResult.Success();
     }
 
     public async Task<LoginResult> LoginAsync(

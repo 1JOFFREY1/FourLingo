@@ -48,7 +48,7 @@
 | --- | --- |
 | Имя | `refresh_token` |
 | `HttpOnly` | да |
-| `Secure` | да в production, нет в development |
+| `Secure` | да вне `Development`; локальная отладка по HTTP — только в `Development` |
 | `SameSite` | `Lax` |
 | `Path` | `/api/v1/auth` |
 | `Max-Age` | 604800 (7 дней) |
@@ -102,6 +102,7 @@
 - `400` — невалидные поля.
 - `409` — `email_taken`.
 - `429` — превышен лимит регистраций.
+- `502` — `email_send_failed`.
 
 ### 4.2. Подтверждение email
 
@@ -218,6 +219,7 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 ```
 
 Ответ `202 Accepted` всегда, чтобы не раскрывать наличие аккаунта.
+Ссылка в письме ведёт на `/reset-password?email=...&token=...` на `Frontend:BaseUrl`.
 
 `POST /api/v1/auth/reset-password`
 
@@ -230,6 +232,7 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 ```
 
 Ответ `204 No Content`. После сброса все refresh-токены пользователя отзываются.
+Ссылка действует 1 час.
 
 Ошибки:
 - `400` — `invalid_token`, `expired_token`, `weak_password`.
@@ -248,6 +251,7 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
   "roles": ["Student"],
   "timeZone": "Europe/Minsk",
   "dailyGoalXp": 50,
+  "level": 1,
   "emailConfirmed": true,
   "createdAt": "2026-11-13T10:00:00Z"
 }
@@ -259,12 +263,14 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 {
   "displayName": "Анна Х.",
   "timeZone": "Europe/Minsk",
-  "dailyGoalXp": 80
+  "dailyGoalXp": 80,
+  "level": 3
 }
 ```
 
 Все поля необязательные, но хотя бы одно должно быть передано.
 Ответ `200 OK` — обновлённый профиль.
+`level` — уровень CEFR: `1` = A1, `2` = A2, `3` = B1, `4` = B2, `5` = C1.
 
 ## 5. Валидация
 
@@ -275,6 +281,7 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 | `displayName` | 2–50 символов, обрезается по краям |
 | `timeZone` | IANA, например `Europe/Minsk` |
 | `dailyGoalXp` | 10–200, кратно 10 |
+| `level` | 1–5 (A1–C1) |
 | `token` | Непустая строка |
 
 Валидация выполняется на клиенте и на сервере. Сервер — источник истины.
@@ -313,18 +320,21 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 | Код | HTTP | Когда |
 | --- | --- | --- |
 | `validation_error` | 400 | Невалидные поля |
+| `registration_failed` | 400 | Не удалось создать пользователя |
 | `invalid_token` | 400 | Неверный токен подтверждения или сброса |
 | `expired_token` | 400 | Истёк токен подтверждения или сброса |
 | `weak_password` | 400 | Пароль не соответствует политике |
+| `profile_update_failed` | 400 | Не удалось сохранить профиль |
 | `invalid_credentials` | 401 | Неверный email или пароль |
 | `invalid_refresh_token` | 401 | Refresh отсутствует или неизвестен |
 | `refresh_token_expired` | 401 | Refresh истёк |
 | `refresh_token_reused` | 401 | Повторно использован отозванный refresh |
+| `user_not_found` | 401 | Пользователь из токена не найден |
 | `email_not_confirmed` | 403 | Email не подтверждён |
-| `forbidden` | 403 | Нет прав |
 | `email_taken` | 409 | Email уже занят |
 | `account_locked` | 423 | Аккаунт заблокирован после неудачных входов |
 | `too_many_requests` | 429 | Превышен лимит запросов |
+| `email_send_failed` | 502 | Не удалось отправить письмо |
 
 ## 7. Rate limiting и блокировка
 

@@ -8,6 +8,7 @@ public sealed class AuthRateLimitKeyMiddleware(RequestDelegate next)
     private static readonly PathString LoginPath = "/api/v1/auth/login";
     private static readonly PathString RegisterPath = "/api/v1/auth/register";
     private static readonly PathString ResendPath = "/api/v1/auth/resend-confirmation";
+    private static readonly PathString ForgotPasswordPath = "/api/v1/auth/forgot-password";
     private static readonly PathString RefreshPath = "/api/v1/auth/refresh";
 
     public async Task InvokeAsync(HttpContext context)
@@ -20,7 +21,8 @@ public sealed class AuthRateLimitKeyMiddleware(RequestDelegate next)
 
         var path = context.Request.Path;
 
-        if (path == LoginPath || path == RegisterPath || path == ResendPath)
+        if (path == LoginPath || path == RegisterPath ||
+            path == ResendPath || path == ForgotPasswordPath)
         {
             var email = await ReadEmailAsync(context);
             if (!string.IsNullOrWhiteSpace(email))

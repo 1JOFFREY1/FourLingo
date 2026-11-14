@@ -31,6 +31,25 @@ public sealed class AuthEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     }
 
     [Fact]
+    public async Task RegisterSendsConfirmationLinkOnConfiguredFrontendBaseUrl()
+    {
+        var email = NewEmail();
+
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/auth/register",
+            new { email, password = "Passw0rd123", displayName = "Анна" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<RegisterResponse>();
+        Assert.NotNull(body);
+
+        var message = _factory.EmailSender.Sent.Single(item => item.UserId == body.UserId);
+        Assert.StartsWith("http://localhost:5251/confirm-email", message.Link);
+        Assert.Contains("/confirm-email", message.Link);
+    }
+
+    [Fact]
     public async Task RegisterWithInvalidEmailReturnsValidationProblem()
     {
         var response = await _client.PostAsJsonAsync(
