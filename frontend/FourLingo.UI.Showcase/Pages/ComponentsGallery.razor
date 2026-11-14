@@ -1,0 +1,180 @@
+<header class="gallery__hero">
+    <Badge Variant="BadgeVariant.Brand" HasDot="true">Этап 1 · UI-kit</Badge>
+    <h1>Компоненты FourLingo</h1>
+    <p class="gallery__lead">
+        Общие компоненты и состояния для учебных экранов. Используйте Tab, чтобы проверить клавиатурный фокус.
+    </p>
+</header>
+
+<section class="gallery__section" aria-labelledby="buttons-heading">
+    <h2 id="buttons-heading">Кнопки</h2>
+    <div class="gallery__examples">
+        <div class="fl-row">
+            <Button>Начать урок</Button>
+            <Button Variant="ButtonVariant.Secondary">Продолжить позже</Button>
+            <Button Variant="ButtonVariant.Ghost">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger">Удалить прогресс</Button>
+        </div>
+        <div class="fl-row">
+            <Button Size="ControlSize.Small">Маленькая</Button>
+            <Button Size="ControlSize.Medium">Средняя</Button>
+            <Button Size="ControlSize.Large">Большая</Button>
+            <Button IsDisabled="true">Отключена</Button>
+            <Button IsLoading="true">Сохраняем</Button>
+            <Button OnClick="SaveAsync" IsLoading="_isSaving">Сохранить</Button>
+        </div>
+        <div class="gallery__narrow">
+            <Button IsBlock="true" OnClick="() => Clicks++">Нажата @Clicks раз</Button>
+        </div>
+    </div>
+</section>
+
+<section class="gallery__section" aria-labelledby="fields-heading">
+    <h2 id="fields-heading">Поля ввода</h2>
+    <div class="fl-grid gallery__field-grid">
+        <Input Label="Email"
+               @bind-Value="_email"
+               Type="email"
+               autocomplete="email"
+               Placeholder="name@example.com"
+               HelperText="На этот адрес придёт подтверждение" />
+        <PasswordInput Label="Пароль"
+                       @bind-Value="_password"
+                       autocomplete="new-password"
+                       Placeholder="Не менее 8 символов"
+                       IsRequired="true" />
+        <Textarea Label="Ответ ученика"
+                  @bind-Value="_answer"
+                  Rows="3"
+                  Placeholder="Введите перевод"
+                  HelperText="Ответ проверяется после отправки" />
+        <Input Label="Поле с ошибкой"
+               Value="wrong answer"
+               ErrorText="Проверьте написание слова" />
+        <Input Label="Отключённое поле"
+               Value="Только для чтения"
+               IsDisabled="true" />
+        <Input Label="Пустое необязательное поле"
+               Placeholder="Можно оставить пустым" />
+    </div>
+</section>
+
+<section class="gallery__section" aria-labelledby="feedback-heading">
+    <h2 id="feedback-heading">Обратная связь и состояния</h2>
+    <div class="gallery__examples">
+        <Alert Variant="AlertVariant.Success" Title="Ответ верный" Message="Отличная работа, продолжайте!" />
+        <Alert Variant="AlertVariant.Warning" Title="Почти готово" Message="Повторите слово перед следующим уроком." />
+        <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить" Message="Проверьте соединение и попробуйте ещё раз." />
+        <div class="fl-row gallery__status-row">
+            <Spinner Label="Загружаем урок" />
+            <Spinner Size="ControlSize.Large" />
+            <Button Variant="ButtonVariant.Secondary" OnClick="ShowToast">Показать toast</Button>
+        </div>
+        <Toast IsVisible="_isToastVisible"
+               Title="Прогресс сохранён"
+               Message="Результат добавлен в ваш профиль."
+               OnDismiss="HideToast" />
+        <EmptyState Title="Пока нет повторений"
+                    Description="Сложные слова появятся здесь после прохождения уроков.">
+            <IconContent>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 6.5C10.5 5.1 8.4 4.5 5 4.5v13c3.4 0 5.5.6 7 2 1.5-1.4 3.6-2 7-2v-13c-3.4 0-5.5.6-7 2Z" />
+                    <path d="M12 6.5v13" />
+                </svg>
+            </IconContent>
+            <ChildContent>
+                <Button Size="ControlSize.Small" Variant="ButtonVariant.Secondary">Перейти к урокам</Button>
+            </ChildContent>
+        </EmptyState>
+    </div>
+</section>
+
+<section class="gallery__section" aria-labelledby="progress-heading">
+    <h2 id="progress-heading">Прогресс</h2>
+    <div class="gallery__progress-list">
+        <ProgressBar Label="Дневная цель" Value="30" Max="50" ShowValue="true" />
+        <ProgressBar Label="Загрузка урока" IsIndeterminate="true" />
+        <div class="fl-row">
+            <Badge>Нейтральный</Badge>
+            <Badge Variant="BadgeVariant.Brand" HasDot="true">Новый урок</Badge>
+            <Badge Variant="BadgeVariant.Success">Завершено</Badge>
+            <Badge Variant="BadgeVariant.Warning">Повторить</Badge>
+            <Badge Variant="BadgeVariant.Danger">Ошибка</Badge>
+            <Badge Variant="BadgeVariant.Info">Информация</Badge>
+        </div>
+        <div class="fl-row gallery__avatars">
+            <Avatar Name="Анна Иванова" Size="ControlSize.Small" />
+            <Avatar Name="Максим" />
+            <Avatar Name="Анастасия Гайдис" Size="ControlSize.Large" IsSquare="true" />
+        </div>
+    </div>
+</section>
+
+<section class="gallery__section" aria-labelledby="cards-heading">
+    <h2 id="cards-heading">Карточки уроков</h2>
+    <div class="fl-grid">
+        <Card Eyebrow="Пройден" Title="Основы" Tone="CardTone.Brand">
+            <ChildContent><p>12 уроков, 40 слов, базовые фразы.</p></ChildContent>
+            <Footer><Badge Variant="BadgeVariant.Success">Готово</Badge></Footer>
+        </Card>
+        <Card Eyebrow="Доступен" Title="Животные" Tone="CardTone.Success">
+            <ChildContent><p>Лексика животных и множественное число.</p></ChildContent>
+        </Card>
+        <Card Eyebrow="Заблокирован" Title="Фразы" Tone="CardTone.Muted">
+            <ChildContent><p>Откроется после предыдущего модуля.</p></ChildContent>
+        </Card>
+    </div>
+    <div class="fl-grid">
+        <Card Title="Прогресс недели">
+            <ChildContent>
+                <p>Стрик 4 дня, дневная цель 50 XP.</p>
+                <ProgressBar Label="Выполнение дневной цели" Value="30" Max="50" />
+            </ChildContent>
+            <Footer><Button Size="ControlSize.Small" Variant="ButtonVariant.Ghost">Открыть дашборд</Button></Footer>
+        </Card>
+    </div>
+</section>
+
+<section class="gallery__section" aria-labelledby="dialog-heading">
+    <h2 id="dialog-heading">Диалог</h2>
+    <div class="gallery__examples">
+        <p class="gallery__lead">Диалог удерживает клавиатурный фокус внутри окна; Escape закрывает его.</p>
+        <Button OnClick="OpenDialog">Открыть диалог</Button>
+    </div>
+</section>
+
+<Dialog IsOpen="_isDialogOpen"
+        Title="Выйти из урока?"
+        Description="Ваш текущий ответ не будет сохранён."
+        OnClose="CloseDialog">
+    <ChildContent>
+        <p>Вы можете вернуться к уроку позже.</p>
+    </ChildContent>
+    <Footer>
+        <Button Variant="ButtonVariant.Ghost" OnClick="CloseDialog">Остаться</Button>
+        <Button Variant="ButtonVariant.Danger" OnClick="CloseDialog">Выйти</Button>
+    </Footer>
+</Dialog>
+
+@code {
+    private int Clicks;
+    private string? _email;
+    private string? _password;
+    private string? _answer;
+    private bool _isSaving;
+    private bool _isDialogOpen;
+    private bool _isToastVisible;
+
+    private async Task SaveAsync()
+    {
+        _isSaving = true;
+        await Task.Delay(1200);
+        _isSaving = false;
+    }
+
+    private void OpenDialog() => _isDialogOpen = true;
+    private void CloseDialog() => _isDialogOpen = false;
+    private void ShowToast() => _isToastVisible = true;
+    private void HideToast() => _isToastVisible = false;
+}

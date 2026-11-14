@@ -1,0 +1,107 @@
+@namespace FourLingo.UI
+
+<div class="@WrapperClass">
+    <label class="fl-text-field__label" for="@ControlId">
+        @Label
+        @if (IsRequired)
+        {
+            <span class="fl-text-field__required" aria-hidden="true">*</span>
+        }
+    </label>
+
+    @if (IsMultiline)
+    {
+        <textarea id="@ControlId"
+                  @attributes="AdditionalAttributes"
+                  class="fl-text-field__control"
+                  rows="@Rows"
+                  placeholder="@Placeholder"
+                  disabled="@IsDisabled"
+                  required="@IsRequired"
+                  aria-invalid="@AriaInvalid"
+                  aria-describedby="@DescribedBy"
+                  @bind="Value"
+                  @bind:event="oninput"
+                  @bind:after="NotifyValueChanged"></textarea>
+    }
+    else
+    {
+        <input id="@ControlId"
+               @attributes="AdditionalAttributes"
+               class="fl-text-field__control"
+               type="@Type"
+               placeholder="@Placeholder"
+               disabled="@IsDisabled"
+               required="@IsRequired"
+               aria-invalid="@AriaInvalid"
+               aria-describedby="@DescribedBy"
+               @bind="Value"
+               @bind:event="oninput"
+               @bind:after="NotifyValueChanged" />
+    }
+
+    @if (HasError)
+    {
+        <p id="@MessageId" class="fl-text-field__message fl-text-field__message--error" role="alert">@ErrorText</p>
+    }
+    else if (!string.IsNullOrEmpty(HelperText))
+    {
+        <p id="@MessageId" class="fl-text-field__message fl-text-field__message--help">@HelperText</p>
+    }
+</div>
+
+@code {
+    /// <summary>Текст подписи. Обязателен: без него поле недоступно с клавиатуры и скринридером.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>HTML-атрибут type: "text", "email", "password", "number", "search" и т. п.</summary>
+    [Parameter] public string Type { get; set; } = "text";
+
+    [Parameter] public ControlSize Size { get; set; } = ControlSize.Medium;
+
+    [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>Текст подсказки под полем. Игнорируется, когда задан ErrorText.</summary>
+    [Parameter] public string? HelperText { get; set; }
+
+    /// <summary>Текст ошибки. Когда он непустой, поле отображается как невалидное.</summary>
+    [Parameter] public string? ErrorText { get; set; }
+
+    [Parameter] public bool IsRequired { get; set; }
+
+    [Parameter] public bool IsDisabled { get; set; }
+
+    [Parameter] public bool IsMultiline { get; set; }
+
+    [Parameter] public int Rows { get; set; } = 3;
+
+    /// <summary>HTML id поля. Генерируется, если не задан, чтобы label и input всегда были связаны.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _generatedId = $"fl-field-{Guid.NewGuid():N}";
+
+    private string ControlId => Id ?? _generatedId;
+
+    private string MessageId => $"{ControlId}-message";
+
+    private bool HasError => !string.IsNullOrEmpty(ErrorText);
+
+    private string AriaInvalid => HasError ? "true" : "false";
+
+    private string? DescribedBy => HasError || !string.IsNullOrEmpty(HelperText) ? MessageId : null;
+
+    private string WrapperClass =>
+        "fl-text-field" +
+        (Size != ControlSize.Medium ? $" fl-text-field--{Size.ToString().ToLowerInvariant()}" : string.Empty) +
+        (IsMultiline ? " fl-text-field--multiline" : string.Empty) +
+        (HasError ? " fl-text-field--invalid" : string.Empty);
+
+    private Task NotifyValueChanged() => ValueChanged.InvokeAsync(Value);
+}

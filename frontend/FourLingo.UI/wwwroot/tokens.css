@@ -1,0 +1,163 @@
+/*
+ * FourLingo UI design tokens.
+ * Единственный источник значений цвета, типографики, отступов, скруглений, теней и анимаций.
+ * Компоненты читают цвета и размеры из этих переменных. Единичные геометрические константы
+ * (например, толщина обводки спиннера или ширина колонки) допускаются непосредственно в ui.css.
+ * Блок @theme ниже публикует те же значения как Tailwind v4 utilities.
+ */
+
+:root {
+  /* Шрифт */
+  --fl-font-family-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Брендовая палитра — оранжевый акцент как на макете карты */
+  --fl-color-brand-50: #fdefdd;
+  --fl-color-brand-100: #fbdcb5;
+  --fl-color-brand-200: #f8c07a;
+  --fl-color-brand-500: #ff8a32;
+  --fl-color-brand-600: #ad4800;
+  --fl-color-brand-700: #8f3b00;
+
+  /* Нейтральные поверхности и текст */
+  --fl-color-canvas: #f2e8dc;
+  --fl-color-surface: #ffffff;
+  --fl-color-surface-muted: #f2e8dc;
+  --fl-color-locked: #d5d5d5;
+  --fl-color-locked-text: #595959;
+  --fl-color-border: #e3d8c8;
+  --fl-color-border-strong: #82786b;
+  --fl-color-text: #2c3e50;
+  --fl-color-text-muted: #5d6870;
+  --fl-color-text-subtle: #667085;
+  --fl-color-text-on-brand: #ffffff;
+
+  /* Состояния */
+  --fl-color-success: #dff3dc;
+  --fl-color-success-strong: #216b1d;
+  --fl-color-warning: #f2b705;
+  --fl-color-danger: #b42318;
+  --fl-color-danger-strong: #912018;
+  --fl-color-danger-border: #b42318;
+  --fl-color-info: #1769aa;
+  --fl-color-warning-text: #6b4e00;
+  --fl-color-warning-surface: #fff4cc;
+  --fl-color-danger-surface: #fde8e7;
+  --fl-color-info-surface: #e7f1fb;
+  --fl-color-overlay: rgba(15, 23, 42, 0.56);
+
+  /* Фокус и выделение */
+  --fl-color-focus-ring: var(--fl-color-brand-700);
+  --fl-width-focus-ring: 0.1875rem;
+
+  /* Типографическая шкала. Мелкий текст не масштабируется, чтобы не выходить за контраст и переносы. */
+  --fl-font-size-xs: 0.75rem;
+  --fl-font-size-sm: 0.875rem;
+  --fl-font-size-md: 1rem;
+  --fl-font-size-lg: clamp(1.125rem, 1.05rem + 0.33vw, 1.25rem);
+  --fl-font-size-xl: clamp(1.3125rem, 1.18rem + 0.55vw, 1.625rem);
+  --fl-font-size-2xl: clamp(1.625rem, 1.4rem + 0.9vw, 2rem);
+  --fl-line-height-tight: 1.25;
+  --fl-line-height-base: 1.5;
+  --fl-font-weight-regular: 400;
+  --fl-font-weight-medium: 500;
+  --fl-font-weight-semibold: 600;
+  --fl-font-weight-bold: 700;
+
+  /* Шкала отступов */
+  --fl-space-1: 0.25rem;
+  --fl-space-2: 0.5rem;
+  --fl-space-3: 0.75rem;
+  --fl-space-4: 1rem;
+  --fl-space-5: 1.25rem;
+  --fl-space-6: 1.5rem;
+  --fl-space-8: 2rem;
+  --fl-space-10: 2.5rem;
+  --fl-space-12: 3rem;
+
+  /* Fluid-значения для адаптивной базы: работают от 360 px без media-query */
+  --fl-space-gutter: clamp(1rem, 0.5rem + 2vw, 2rem);
+  --fl-space-section: clamp(1.5rem, 1rem + 2.5vw, 3rem);
+  --fl-width-content: 72rem;
+  --fl-width-form: 32rem;
+
+  /* Скругления */
+  --fl-radius-sm: 0.375rem;
+  --fl-radius-md: 0.5rem;
+  --fl-radius-lg: 0.75rem;
+  --fl-radius-xl: 1rem;
+  --fl-radius-full: 62rem;
+
+  /* Тени */
+  --fl-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --fl-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --fl-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.16);
+
+  /* Высота контролов — единая для кнопок и полей одного размера */
+  --fl-control-height-sm: 2rem;
+  --fl-control-height-md: 2.5rem;
+  --fl-control-height-lg: 3rem;
+
+  /* Анимация */
+  --fl-duration-fast: 120ms;
+  --fl-duration-base: 200ms;
+  --fl-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fl-z-toast: 1000;
+  --fl-z-dialog: 1100;
+}
+
+@theme {
+  --color-brand-50: var(--fl-color-brand-50);
+  --color-brand-100: var(--fl-color-brand-100);
+  --color-brand-200: var(--fl-color-brand-200);
+  --color-brand-500: var(--fl-color-brand-500);
+  --color-brand-600: var(--fl-color-brand-600);
+  --color-brand-700: var(--fl-color-brand-700);
+  --color-success: var(--fl-color-success);
+  --color-success-strong: var(--fl-color-success-strong);
+  --color-danger: var(--fl-color-danger);
+  --color-danger-strong: var(--fl-color-danger-strong);
+  --color-danger-surface: var(--fl-color-danger-surface);
+  --color-info: var(--fl-color-info);
+  --color-info-surface: var(--fl-color-info-surface);
+  --color-warning-surface: var(--fl-color-warning-surface);
+  --color-warning-text: var(--fl-color-warning-text);
+  --color-canvas: var(--fl-color-canvas);
+  --color-surface: var(--fl-color-surface);
+  --color-border: var(--fl-color-border);
+  --color-border-strong: var(--fl-color-border-strong);
+  --color-text: var(--fl-color-text);
+  --color-text-muted: var(--fl-color-text-muted);
+  --color-locked: var(--fl-color-locked);
+  --color-locked-text: var(--fl-color-locked-text);
+  --font-sans: var(--fl-font-family-sans);
+  --text-xs: var(--fl-font-size-xs);
+  --text-sm: var(--fl-font-size-sm);
+  --text-md: var(--fl-font-size-md);
+  --text-lg: var(--fl-font-size-lg);
+  --text-xl: var(--fl-font-size-xl);
+  --text-2xl: var(--fl-font-size-2xl);
+  --spacing-fl-1: var(--fl-space-1);
+  --spacing-fl-2: var(--fl-space-2);
+  --spacing-fl-3: var(--fl-space-3);
+  --spacing-fl-4: var(--fl-space-4);
+  --spacing-fl-5: var(--fl-space-5);
+  --spacing-fl-6: var(--fl-space-6);
+  --spacing-fl-8: var(--fl-space-8);
+  --spacing-fl-10: var(--fl-space-10);
+  --spacing-fl-12: var(--fl-space-12);
+  --radius-fl-sm: var(--fl-radius-sm);
+  --radius-fl-md: var(--fl-radius-md);
+  --radius-fl-lg: var(--fl-radius-lg);
+  --radius-fl-xl: var(--fl-radius-xl);
+  --shadow-fl-sm: var(--fl-shadow-sm);
+  --shadow-fl-md: var(--fl-shadow-md);
+  --shadow-fl-lg: var(--fl-shadow-lg);
+}
+
+/* Мигание и движение не должны мешать чтению. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fl-duration-fast: 0ms;
+    --fl-duration-base: 0ms;
+  }
+}

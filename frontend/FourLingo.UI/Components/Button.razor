@@ -1,0 +1,36 @@
+@namespace FourLingo.UI
+
+<button type="@Type"
+        class="@CssClass"
+        disabled="@(IsDisabled || IsLoading)"
+        aria-busy="@(IsLoading ? "true" : null)"
+        @onclick="OnClick">
+    @if (IsLoading)
+    {
+        <Spinner Size="ControlSize.Small" />
+    }
+    @ChildContent
+</button>
+
+@code {
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Primary;
+
+    [Parameter] public ControlSize Size { get; set; } = ControlSize.Medium;
+
+    [Parameter] public string Type { get; set; } = "button";
+
+    [Parameter] public bool IsDisabled { get; set; }
+
+    [Parameter] public bool IsLoading { get; set; }
+
+    /// <summary>Растягивает кнопку на всю ширину контейнера.</summary>
+    [Parameter] public bool IsBlock { get; set; }
+
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string CssClass =>
+        $"fl-button fl-button--{Variant.ToString().ToLowerInvariant()} fl-button--{Size.ToString().ToLowerInvariant()}" +
+        (IsBlock ? " fl-button--block" : string.Empty);
+}

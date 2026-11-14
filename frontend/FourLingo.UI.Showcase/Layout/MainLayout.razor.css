@@ -1,0 +1,42 @@
+.gallery {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.gallery__header {
+    background: var(--fl-color-text);
+    color: var(--fl-color-text-on-brand);
+    padding-block: var(--fl-space-3);
+}
+
+.gallery__header-inner {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fl-space-3);
+    justify-content: space-between;
+}
+
+.gallery__brand {
+    font-size: var(--fl-font-size-lg);
+    font-weight: var(--fl-font-weight-bold);
+    letter-spacing: 0.02em;
+}
+
+.gallery__caption {
+    font-size: var(--fl-font-size-sm);
+    opacity: 0.85;
+}
+
+.gallery__main {
+    flex: 1;
+    padding-block: var(--fl-space-section);
+}
+
+.gallery__footer {
+    border-top: 1px solid var(--fl-color-border);
+    color: var(--fl-color-text-muted);
+    font-size: var(--fl-font-size-sm);
+    padding-block: var(--fl-space-4);
+}

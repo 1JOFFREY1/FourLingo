@@ -1,0 +1,110 @@
+@namespace FourLingo.UI
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="fl-dialog-backdrop"
+     hidden="@(!IsOpen)"
+     @onclick="OnClose">
+    <section @ref="_dialog"
+             class="fl-dialog"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="@_titleId"
+             aria-describedby="@DescriptionId"
+             tabindex="-1"
+             @onclick:stopPropagation
+             @onkeydown="HandleKeyDown">
+        <header class="fl-dialog__header">
+            <h2 id="@_titleId" class="fl-dialog__title">@Title</h2>
+            <button class="fl-dialog__close"
+                    type="button"
+                    aria-label="Закрыть диалог"
+                    @onclick="OnClose">
+                <span aria-hidden="true">×</span>
+            </button>
+        </header>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <p id="@_descriptionId" class="fl-dialog__description">@Description</p>
+        }
+        <div class="fl-dialog__content">
+            @ChildContent
+        </div>
+        @if (Footer is not null)
+        {
+            <footer class="fl-dialog__footer">
+                @Footer
+            </footer>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string _titleId = $"fl-dialog-title-{Guid.NewGuid():N}";
+    private readonly string _descriptionId = $"fl-dialog-desc-{Guid.NewGuid():N}";
+    private ElementReference _dialog;
+    private ElementReference _activeDialog;
+    private IJSObjectReference? _module;
+    private bool _isActive;
+
+    private string? DescriptionId =>
+        string.IsNullOrWhiteSpace(Description) ? null : _descriptionId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!IsOpen)
+        {
+            await DeactivateAsync();
+            return;
+        }
+
+        _module ??= await JS.InvokeAsync<IJSObjectReference>(
+            "import",
+            "./_content/FourLingo.UI/dialog.js");
+
+        if (_isActive && _activeDialog.Id == _dialog.Id)
+        {
+            return;
+        }
+
+        if (_isActive)
+        {
+            await DeactivateAsync();
+        }
+
+        await _module.InvokeVoidAsync("activateDialog", _dialog);
+        _activeDialog = _dialog;
+        _isActive = true;
+    }
+
+    private async Task DeactivateAsync()
+    {
+        if (!_isActive || _module is null)
+        {
+            return;
+        }
+
+        await _module.InvokeVoidAsync("deactivateDialog", _activeDialog);
+        _isActive = false;
+    }
+
+    private Task HandleKeyDown(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        await DeactivateAsync();
+
+        if (_module is not null)
+        {
+            await _module.DisposeAsync();
+        }
+    }
+}
