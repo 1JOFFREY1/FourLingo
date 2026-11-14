@@ -43,8 +43,19 @@ jobs:
       - name: Verify generated Tailwind CSS
         run: git diff --exit-code -- frontend/FourLingo.UI/wwwroot/tailwind.css
 
+      - name: Build UI library
+        run: dotnet build frontend/FourLingo.UI/FourLingo.UI.csproj --configuration Release
+
       - name: Build showcase
-        run: dotnet build frontend/FourLingo.UI.Showcase --configuration Release
+        run: dotnet build frontend/FourLingo.UI.Showcase/FourLingo.UI.Showcase.csproj --configuration Release
 
       - name: Run component tests
-        run: dotnet test frontend/FourLingo.UI.Tests --configuration Release
+        run: dotnet test frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --configuration Release
+
+      - name: Verify C# formatting
+        run: |
+          dotnet format frontend/FourLingo.UI/FourLingo.UI.csproj --verify-no-changes --no-restore
+          dotnet format frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --verify-no-changes --no-restore
+
+      - name: Build backend solution
+        run: dotnet build backend/FourLingo.slnx --configuration Release

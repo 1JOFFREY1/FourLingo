@@ -8,11 +8,11 @@
 | --- | --- |
 | `Button` | Primary/secondary/ghost/danger, размеры, block, disabled и loading |
 | `Input`, `PasswordInput`, `Textarea` | Подпись, `@bind-Value`, подсказка, ошибка, required/disabled, дополнительные HTML-атрибуты |
-| `Card` | Заголовок, eyebrow, содержимое, footer и статусы урока |
+| `Card` | Заголовок, eyebrow, содержимое, footer и цветовые акценты (brand/success/muted) |
 | `Badge`, `Avatar` | Семантические варианты, размеры, подписи для скринридеров |
-| `Dialog` | Escape для закрытия, начальный фокус, ограничение Tab-фокуса, возврат фокуса |
+| `Dialog` | Escape и клик по фону, блокировка прокрутки, начальный фокус, ограничение Tab-фокуса, возврат фокуса |
 | `ProgressBar`, `Spinner` | Определённая/неопределённая загрузка и доступные подписи |
-| `Alert`, `Toast`, `EmptyState` | Информационные состояния, закрытие и пустое содержимое |
+| `Alert`, `Toast`, `EmptyState` | Информационные состояния, закрытие, автоскрытие с собственным live-region и пустое содержимое с текстовой или SVG-иконкой |
 
 `wwwroot/tokens.css` — источник цветовых, типографических, spacing, radius и shadow токенов. Токены доступны CSS как `--fl-*` и Tailwind v4 как theme utilities.
 `wwwroot/ui.css` содержит базовые адаптивные стили компонентов.

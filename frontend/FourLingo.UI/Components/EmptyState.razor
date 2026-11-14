@@ -1,7 +1,14 @@
 @namespace FourLingo.UI
 
 <section class="fl-empty-state" role="status">
-    <div class="fl-empty-state__icon" aria-hidden="true">@Icon</div>
+    @if (IconContent is not null)
+    {
+        <div class="fl-empty-state__icon" aria-hidden="true">@IconContent</div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <div class="fl-empty-state__icon" aria-hidden="true">@Icon</div>
+    }
     <h3 class="fl-empty-state__title">@Title</h3>
     @if (!string.IsNullOrWhiteSpace(Description))
     {
@@ -18,6 +25,12 @@
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Description { get; set; }
-    [Parameter] public string Icon { get; set; } = "—";
+
+    /// <summary>Произвольная иконка (SVG или компонент). Имеет приоритет над <see cref="Icon"/>.</summary>
+    [Parameter] public RenderFragment? IconContent { get; set; }
+
+    /// <summary>Текстовая иконка для простых случаев. Для масштабируемой графики используйте <see cref="IconContent"/>.</summary>
+    [Parameter] public string? Icon { get; set; }
+
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

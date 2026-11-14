@@ -12,7 +12,7 @@
     </div>
     @if (ShowValue && !IsIndeterminate)
     {
-        <span class="fl-progress__value">@Percent.ToString("0")%</span>
+        <span class="fl-progress__value">@PercentText%</span>
     }
 </div>
 
@@ -27,10 +27,11 @@
     private double SafeMax => double.IsFinite(Max) && Max > 0 ? Max : 100;
     private double SafeCurrent => double.IsFinite(Value) ? Math.Clamp(Value, 0, SafeMax) : 0;
     private double Percent => SafeCurrent / SafeMax * 100;
-    private string? AriaValueText => IsIndeterminate ? "Выполняется" : $"{Percent:0}%";
+    private string PercentText => Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private string? AriaValueText => IsIndeterminate ? "Выполняется" : $"{PercentText}%";
     private string FillStyle => IsIndeterminate
         ? string.Empty
-        : $"width: {Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+        : $"width: {PercentText}%";
     private string CssClass =>
         $"fl-progress fl-progress--{Size.ToString().ToLowerInvariant()}" +
         (IsIndeterminate ? " fl-progress--indeterminate" : string.Empty);

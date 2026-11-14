@@ -3,7 +3,7 @@
 <button type="@Type"
         class="@CssClass"
         disabled="@(IsDisabled || IsLoading)"
-        aria-busy="@(IsLoading ? "true" : "false")"
+        aria-busy="@(IsLoading ? "true" : null)"
         @onclick="OnClick">
     @if (IsLoading)
     {

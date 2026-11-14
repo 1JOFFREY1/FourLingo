@@ -75,9 +75,17 @@
                Message="Результат добавлен в ваш профиль."
                OnDismiss="HideToast" />
         <EmptyState Title="Пока нет повторений"
-                    Description="Сложные слова появятся здесь после прохождения уроков."
-                    Icon="Aa">
-            <Button Size="ControlSize.Small" Variant="ButtonVariant.Secondary">Перейти к урокам</Button>
+                    Description="Сложные слова появятся здесь после прохождения уроков.">
+            <IconContent>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 6.5C10.5 5.1 8.4 4.5 5 4.5v13c3.4 0 5.5.6 7 2 1.5-1.4 3.6-2 7-2v-13c-3.4 0-5.5.6-7 2Z" />
+                    <path d="M12 6.5v13" />
+                </svg>
+            </IconContent>
+            <ChildContent>
+                <Button Size="ControlSize.Small" Variant="ButtonVariant.Secondary">Перейти к урокам</Button>
+            </ChildContent>
         </EmptyState>
     </div>
 </section>
@@ -106,14 +114,14 @@
 <section class="gallery__section" aria-labelledby="cards-heading">
     <h2 id="cards-heading">Карточки уроков</h2>
     <div class="fl-grid">
-        <Card Eyebrow="Пройден" Title="Основы" Status="LessonStatus.Completed">
+        <Card Eyebrow="Пройден" Title="Основы" Tone="CardTone.Brand">
             <ChildContent><p>12 уроков, 40 слов, базовые фразы.</p></ChildContent>
             <Footer><Badge Variant="BadgeVariant.Success">Готово</Badge></Footer>
         </Card>
-        <Card Eyebrow="Доступен" Title="Животные" Status="LessonStatus.Available">
+        <Card Eyebrow="Доступен" Title="Животные" Tone="CardTone.Success">
             <ChildContent><p>Лексика животных и множественное число.</p></ChildContent>
         </Card>
-        <Card Eyebrow="Заблокирован" Title="Фразы" Status="LessonStatus.Locked">
+        <Card Eyebrow="Заблокирован" Title="Фразы" Tone="CardTone.Muted">
             <ChildContent><p>Откроется после предыдущего модуля.</p></ChildContent>
         </Card>
     </div>

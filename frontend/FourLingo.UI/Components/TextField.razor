@@ -20,8 +20,9 @@
                   required="@IsRequired"
                   aria-invalid="@AriaInvalid"
                   aria-describedby="@DescribedBy"
-                  value="@Value"
-                  @oninput="HandleInput"></textarea>
+                  @bind="Value"
+                  @bind:event="oninput"
+                  @bind:after="NotifyValueChanged"></textarea>
     }
     else
     {
@@ -34,15 +35,16 @@
                required="@IsRequired"
                aria-invalid="@AriaInvalid"
                aria-describedby="@DescribedBy"
-               value="@Value"
-               @oninput="HandleInput" />
+               @bind="Value"
+               @bind:event="oninput"
+               @bind:after="NotifyValueChanged" />
     }
 
-    @if (!string.IsNullOrEmpty(ErrorText))
+    @if (HasError)
     {
         <p id="@MessageId" class="fl-text-field__message fl-text-field__message--error" role="alert">@ErrorText</p>
     }
-    else
+    else if (!string.IsNullOrEmpty(HelperText))
     {
         <p id="@MessageId" class="fl-text-field__message fl-text-field__message--help">@HelperText</p>
     }
@@ -101,9 +103,5 @@
         (IsMultiline ? " fl-text-field--multiline" : string.Empty) +
         (HasError ? " fl-text-field--invalid" : string.Empty);
 
-    private async Task HandleInput(ChangeEventArgs args)
-    {
-        Value = args.Value?.ToString();
-        await ValueChanged.InvokeAsync(Value);
-    }
+    private Task NotifyValueChanged() => ValueChanged.InvokeAsync(Value);
 }

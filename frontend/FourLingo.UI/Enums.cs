@@ -16,13 +16,13 @@ public enum ControlSize
     Large
 }
 
-/// <summary>Состояние модуля на карте курса.</summary>
-public enum LessonStatus
+/// <summary>Цветовой акцент карточки: нейтральный, брендовый, успешный или приглушённый.</summary>
+public enum CardTone
 {
     Default,
-    Completed,
-    Available,
-    Locked
+    Brand,
+    Success,
+    Muted
 }
 
 public enum BadgeVariant

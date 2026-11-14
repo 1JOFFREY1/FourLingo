@@ -35,19 +35,19 @@
 
     [Parameter] public string? Title { get; set; }
 
-    /// <summary>Состояние модуля на карте курса: определяет цвет карточки.</summary>
-    [Parameter] public LessonStatus Status { get; set; } = LessonStatus.Default;
+    /// <summary>Цветовой акцент карточки: определяет фон и цвет текста.</summary>
+    [Parameter] public CardTone Tone { get; set; } = CardTone.Default;
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Действия или метаданные внизу карточки, отделённые линией.</summary>
     [Parameter] public RenderFragment? Footer { get; set; }
 
-    private string CssClass => Status switch
+    private string CssClass => Tone switch
     {
-        LessonStatus.Completed => "fl-card fl-card--completed",
-        LessonStatus.Available => "fl-card fl-card--available",
-        LessonStatus.Locked => "fl-card fl-card--locked",
+        CardTone.Brand => "fl-card fl-card--brand",
+        CardTone.Success => "fl-card fl-card--success",
+        CardTone.Muted => "fl-card fl-card--muted",
         _ => "fl-card",
     };
 }

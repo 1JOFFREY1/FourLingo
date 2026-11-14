@@ -1,15 +1,21 @@
 @namespace FourLingo.UI
+@implements IAsyncDisposable
 
-@if (IsVisible)
-{
-    <div class="fl-toast-region" role="region" aria-label="Уведомления">
+<div class="fl-toast-region"
+     role="status"
+     aria-live="polite"
+     aria-atomic="true"
+     aria-label="Уведомления">
+    @if (IsVisible)
+    {
         <Alert Variant="Variant"
                Title="@Title"
                Message="@Message"
                IsDismissible="true"
-               OnDismiss="OnDismiss" />
-    </div>
-}
+               OnDismiss="OnDismiss"
+               IsLiveRegion="false" />
+    }
+</div>
 
 @code {
     [Parameter] public bool IsVisible { get; set; }
@@ -17,4 +23,60 @@
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Message { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
+
+    /// <summary>Время до автоскрытия в миллисекундах. 0 отключает автоскрытие.</summary>
+    [Parameter] public int AutoHideAfter { get; set; } = 5000;
+
+    private Timer? _timer;
+    private bool _wasVisible;
+    private int _scheduledAfter;
+    private string? _lastTitle;
+    private string? _lastMessage;
+
+    protected override void OnParametersSet()
+    {
+        var changed = IsVisible != _wasVisible
+            || AutoHideAfter != _scheduledAfter
+            || Title != _lastTitle
+            || Message != _lastMessage;
+
+        _wasVisible = IsVisible;
+        _scheduledAfter = AutoHideAfter;
+        _lastTitle = Title;
+        _lastMessage = Message;
+
+        if (!changed)
+        {
+            return;
+        }
+
+        StopAutoHide();
+
+        if (IsVisible && AutoHideAfter > 0)
+        {
+            _timer = new Timer(_ => _ = InvokeAsync(DismissAsync), null, AutoHideAfter, Timeout.Infinite);
+        }
+    }
+
+    private async Task DismissAsync()
+    {
+        StopAutoHide();
+
+        if (OnDismiss.HasDelegate)
+        {
+            await OnDismiss.InvokeAsync();
+        }
+    }
+
+    private void StopAutoHide()
+    {
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        StopAutoHide();
+        return ValueTask.CompletedTask;
+    }
 }

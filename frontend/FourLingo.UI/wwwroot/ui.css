@@ -341,40 +341,40 @@ video {
   padding: var(--fl-space-4) var(--fl-space-5);
 }
 
-/* Состояния карточки-модуля как на карте курса: пройдено / доступно / заблокировано. */
-.fl-card--completed {
+/* Цветовые акценты карточки: брендовый / успешный / приглушённый. */
+.fl-card--brand {
   background: var(--fl-color-brand-500);
   border-color: var(--fl-color-brand-500);
   color: var(--fl-color-text-on-brand);
 }
 
-.fl-card--completed .fl-card__eyebrow,
-.fl-card--completed .fl-card__title,
-.fl-card--completed .fl-card__content {
+.fl-card--brand .fl-card__eyebrow,
+.fl-card--brand .fl-card__title,
+.fl-card--brand .fl-card__content {
   color: var(--fl-color-text);
 }
 
-.fl-card--available {
+.fl-card--success {
   background: var(--fl-color-success);
   border-color: var(--fl-color-success);
   color: var(--fl-color-text);
 }
 
-.fl-card--available .fl-card__eyebrow,
-.fl-card--available .fl-card__title,
-.fl-card--available .fl-card__content {
+.fl-card--success .fl-card__eyebrow,
+.fl-card--success .fl-card__title,
+.fl-card--success .fl-card__content {
   color: var(--fl-color-text);
 }
 
-.fl-card--locked {
+.fl-card--muted {
   background: var(--fl-color-locked);
   border-color: var(--fl-color-locked);
   color: var(--fl-color-locked-text);
 }
 
-.fl-card--locked .fl-card__eyebrow,
-.fl-card--locked .fl-card__title,
-.fl-card--locked .fl-card__content {
+.fl-card--muted .fl-card__eyebrow,
+.fl-card--muted .fl-card__title,
+.fl-card--muted .fl-card__content {
   color: var(--fl-color-locked-text);
 }
 
@@ -676,6 +676,10 @@ video {
   z-index: var(--fl-z-toast);
 }
 
+.fl-toast-region .fl-alert {
+  box-shadow: var(--fl-shadow-lg);
+}
+
 /* ---------- EmptyState ---------- */
 
 .fl-empty-state {
@@ -700,6 +704,11 @@ video {
   height: 3rem;
   justify-content: center;
   width: 3rem;
+}
+
+.fl-empty-state__icon > svg {
+  height: 1.5rem;
+  width: 1.5rem;
 }
 
 .fl-empty-state__title {
