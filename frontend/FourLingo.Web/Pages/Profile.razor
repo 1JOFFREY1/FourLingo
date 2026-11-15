@@ -1,10 +1,356 @@
 @page "/profile"
 @attribute [Authorize]
+@inject IApiClient Api
+@inject AuthStateProvider Auth
+@inject NavigationManager Navigation
 
 <PageTitle>Профиль — FourLingo</PageTitle>
 
-<h1>Профиль</h1>
-<div class="mt-fl-6">
-    <StubNotice Stage="ProjectStage.Auth" Title="Профиль и настройки"
-                Description="Имя, часовой пояс, дневная цель и аналитика появятся на этапах 2 и 4." />
+<div class="mx-auto flex w-full max-w-2xl flex-col gap-fl-6">
+    <div>
+        <h1>Профиль</h1>
+        <p class="mt-fl-2 text-text-muted">Настройки обучения сохраняются в вашем аккаунте.</p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="flex items-center gap-fl-2 text-text-muted">
+            <Spinner Size="ControlSize.Small" Label="Загружаем профиль…" />
+            <span>Загружаем профиль…</span>
+        </div>
+    }
+    else if (_loadError is not null)
+    {
+        <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить профиль" Message="@_loadError" />
+        <div>
+            <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+        </div>
+    }
+    else if (_profile is not null)
+    {
+        <Card Eyebrow="Личные данные" Title="Аккаунт">
+            <dl class="flex flex-col gap-fl-3 text-sm">
+                <div class="flex flex-wrap items-center justify-between gap-fl-2">
+                    <dt class="font-semibold">Email</dt>
+                    <dd class="flex flex-wrap items-center gap-fl-2">
+                        <span>@_profile.Email</span>
+                        @if (_profile.EmailConfirmed)
+                        {
+                            <Badge Variant="BadgeVariant.Success" HasDot="true">Подтверждён</Badge>
+                        }
+                        else
+                        {
+                            <Badge Variant="BadgeVariant.Warning" HasDot="true">Не подтверждён</Badge>
+                        }
+                    </dd>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-fl-2">
+                    <dt class="font-semibold">Уровень</dt>
+                    <dd>@LevelLabel(_profile.Level)</dd>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-fl-2">
+                    <dt class="font-semibold">Дата регистрации</dt>
+                    <dd>@_profile.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</dd>
+                </div>
+            </dl>
+        </Card>
+
+        <Card Eyebrow="Настройки" Title="Обучение">
+            @if (_isSaved)
+            {
+                <div class="mb-fl-4">
+                    <Alert Variant="AlertVariant.Success" Title="Профиль обновлён"
+                           Message="Изменения сохранены." />
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(_saveError))
+            {
+                <div class="mb-fl-4">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить" Message="@_saveError" />
+                </div>
+            }
+
+            <form class="flex flex-col gap-fl-4" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+                <TextField Label="Имя" IsRequired
+                           @bind-Value="_displayName"
+                           ErrorText="@_errors["displayName"]"
+                           HelperText="Так вас будут называть в приложении."
+                           autocomplete="nickname" />
+
+                <div class="@FieldClass("timeZone")">
+                    <label class="fl-text-field__label" for="profile-timezone">Часовой пояс</label>
+                    <select id="profile-timezone" class="fl-text-field__control"
+                            @bind="_timeZone"
+                            aria-invalid="@(_errors["timeZone"] is null ? "false" : "true")"
+                            aria-describedby="profile-timezone-message">
+                        @foreach (var zone in TimeZones)
+                        {
+                            <option value="@zone.Id">@zone.Label</option>
+                        }
+                    </select>
+                    @if (_errors["timeZone"] is { } timeZoneError)
+                    {
+                        <p id="profile-timezone-message" class="fl-text-field__message fl-text-field__message--error" role="alert">@timeZoneError</p>
+                    }
+                    else
+                    {
+                        <p id="profile-timezone-message" class="fl-text-field__message fl-text-field__message--help">
+                            Влияет на стрик и дневную цель. Формат IANA, например Europe/Minsk.
+                        </p>
+                    }
+                </div>
+
+                <div class="fl-text-field">
+                    <label class="fl-text-field__label" for="profile-daily-goal">Дневная цель</label>
+                    <select id="profile-daily-goal" class="fl-text-field__control" @bind="_dailyGoalXp"
+                            aria-invalid="@(_errors["dailyGoalXp"] is null ? "false" : "true")"
+                            aria-describedby="profile-daily-goal-message">
+                        @for (var goal = 10; goal <= 200; goal += 10)
+                        {
+                            <option value="@goal">@goal XP</option>
+                        }
+                    </select>
+                    @if (_errors["dailyGoalXp"] is { } goalError)
+                    {
+                        <p id="profile-daily-goal-message" class="fl-text-field__message fl-text-field__message--error" role="alert">@goalError</p>
+                    }
+                    else
+                    {
+                        <p id="profile-daily-goal-message" class="fl-text-field__message fl-text-field__message--help">От 10 до 200 XP, кратно 10.</p>
+                    }
+                </div>
+
+                <div class="fl-text-field">
+                    <label class="fl-text-field__label" for="profile-level">Уровень английского</label>
+                    <select id="profile-level" class="fl-text-field__control" @bind="_level"
+                            aria-invalid="@(_errors["level"] is null ? "false" : "true")"
+                            aria-describedby="profile-level-message">
+                        @foreach (var level in Levels)
+                        {
+                            <option value="@level.Value">@level.Label</option>
+                        }
+                    </select>
+                    @if (_errors["level"] is { } levelError)
+                    {
+                        <p id="profile-level-message" class="fl-text-field__message fl-text-field__message--error" role="alert">@levelError</p>
+                    }
+                    else
+                    {
+                        <p id="profile-level-message" class="fl-text-field__message fl-text-field__message--help">Используется для подбора уроков по CEFR.</p>
+                    }
+                </div>
+
+                <div>
+                    <Button Type="submit" IsLoading="_isSaving">Сохранить</Button>
+                </div>
+            </form>
+        </Card>
+
+        <Card Eyebrow="Безопасность" Title="Сессия">
+            <p class="text-sm text-text-muted">Выйдите, если пользуетесь общим устройством.</p>
+            <div class="mt-fl-4">
+                <Button Variant="ButtonVariant.Secondary" IsLoading="_isSigningOut" OnClick="SignOutAsync">Выйти</Button>
+            </div>
+        </Card>
+    }
 </div>
+
+@code {
+    private static readonly IReadOnlyList<LevelOption> Levels =
+    [
+        new(1, "A1 — начальный"),
+        new(2, "A2 — ниже среднего"),
+        new(3, "B1 — средний"),
+        new(4, "B2 — выше среднего"),
+        new(5, "C1 — продвинутый")
+    ];
+
+    private static readonly IReadOnlyList<TimeZoneOption> CommonTimeZones =
+    [
+        new("UTC", "UTC"),
+        new("Europe/Minsk", "Europe/Minsk (Минск)"),
+        new("Europe/Moscow", "Europe/Moscow (Москва)"),
+        new("Europe/Kyiv", "Europe/Kyiv (Киев)"),
+        new("Europe/Warsaw", "Europe/Warsaw (Варшава)"),
+        new("Europe/Berlin", "Europe/Berlin (Берлин)"),
+        new("Europe/Paris", "Europe/Paris (Париж)"),
+        new("Europe/Madrid", "Europe/Madrid (Мадрид)"),
+        new("Europe/Rome", "Europe/Rome (Рим)"),
+        new("Europe/London", "Europe/London (Лондон)"),
+        new("Europe/Istanbul", "Europe/Istanbul (Стамбул)"),
+        new("Asia/Tbilisi", "Asia/Tbilisi (Тбилиси)"),
+        new("Asia/Yerevan", "Asia/Yerevan (Ереван)"),
+        new("Asia/Almaty", "Asia/Almaty (Алматы)"),
+        new("Asia/Dubai", "Asia/Dubai (Дубай)"),
+        new("Asia/Kolkata", "Asia/Kolkata (Дели)"),
+        new("Asia/Shanghai", "Asia/Shanghai (Шанхай)"),
+        new("Asia/Tokyo", "Asia/Tokyo (Токио)"),
+        new("America/New_York", "America/New_York (Нью-Йорк)"),
+        new("America/Chicago", "America/Chicago (Чикаго)"),
+        new("America/Denver", "America/Denver (Денвер)"),
+        new("America/Los_Angeles", "America/Los_Angeles (Лос-Анджелес)"),
+        new("America/Sao_Paulo", "America/Sao_Paulo (Сан-Паулу)"),
+        new("Australia/Sydney", "Australia/Sydney (Сидней)")
+    ];
+
+    private readonly FormErrors _errors = new();
+
+    private IReadOnlyList<TimeZoneOption> TimeZones = CommonTimeZones;
+
+    private UserProfile? _profile;
+    private string? _displayName;
+    private string? _timeZone;
+    private int _dailyGoalXp = 50;
+    private int _level = 1;
+    private string? _loadError;
+    private string? _saveError;
+    private bool _isLoading;
+    private bool _isSaving;
+    private bool _isSigningOut;
+    private bool _isSaved;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+
+        try
+        {
+            var profile = await Api.GetJsonAsync<UserProfile>("api/v1/users/me");
+            if (profile is null)
+            {
+                _loadError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            ApplyProfile(profile);
+        }
+        catch (ApiException ex)
+        {
+            _loadError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || _profile is null)
+        {
+            return;
+        }
+
+        _errors.Clear();
+        _saveError = null;
+        _isSaved = false;
+
+        var displayName = (_displayName ?? string.Empty).Trim();
+        if (AuthValidation.ValidateDisplayName(displayName) is { } displayNameError)
+        {
+            _errors.Set("displayName", displayNameError);
+        }
+
+        if (string.IsNullOrWhiteSpace(_timeZone))
+        {
+            _errors.Set("timeZone", "Выберите часовой пояс.");
+        }
+        else if (!IsKnownTimeZone(_timeZone))
+        {
+            _errors.Set("timeZone", "Укажите корректный часовой пояс IANA.");
+        }
+
+        if (_errors.HasErrors)
+        {
+            return;
+        }
+
+        _isSaving = true;
+
+        try
+        {
+            var updated = await Api.PatchJsonAsync<UpdateProfileRequest, UserProfile>(
+                "api/v1/users/me",
+                new UpdateProfileRequest(displayName, _timeZone, _dailyGoalXp, _level));
+
+            if (updated is not null)
+            {
+                ApplyProfile(updated);
+                Auth.UpdateDisplayName(updated.DisplayName);
+                _isSaved = true;
+            }
+        }
+        catch (ApiException ex)
+        {
+            _errors.Apply(ex);
+            _saveError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _saveError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        if (_isSigningOut)
+        {
+            return;
+        }
+
+        _isSigningOut = true;
+
+        try
+        {
+            // Уходим с защищённого маршрута до сброса сессии, иначе сработает редирект на /login.
+            Navigation.NavigateTo("/", replace: true);
+            await Auth.SignOutAsync();
+        }
+        finally
+        {
+            _isSigningOut = false;
+        }
+    }
+
+    private void ApplyProfile(UserProfile profile)
+    {
+        _profile = profile;
+        _displayName = profile.DisplayName;
+        _dailyGoalXp = profile.DailyGoalXp;
+        _level = profile.Level;
+        _timeZone = profile.TimeZone;
+
+        TimeZones = CommonTimeZones.Any(zone =>
+                string.Equals(zone.Id, profile.TimeZone, StringComparison.OrdinalIgnoreCase))
+            ? CommonTimeZones
+            : string.IsNullOrEmpty(profile.TimeZone)
+                ? CommonTimeZones
+                : [new TimeZoneOption(profile.TimeZone, profile.TimeZone), .. CommonTimeZones];
+    }
+
+    private static bool IsKnownTimeZone(string timeZoneId) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _) ||
+        TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out _);
+
+    private static string LevelLabel(int level) =>
+        Levels.FirstOrDefault(option => option.Value == level)?.Label ?? $"Уровень {level}";
+
+    private string FieldClass(string field) =>
+        _errors[field] is null ? "fl-text-field" : "fl-text-field fl-text-field--invalid";
+
+    private sealed record LevelOption(int Value, string Label);
+
+    private sealed record TimeZoneOption(string Id, string Label);
+}
