@@ -47,10 +47,17 @@
         _status = LoadStatus.Loading;
         _error = null;
 
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
         try
         {
-            _health = await Api.GetStringAsync("health");
+            _health = await Api.GetStringAsync("health", cts.Token);
             _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
         }
         catch (ApiException ex)
         {
@@ -62,12 +69,5 @@
             _error = "Не удалось подключиться к API. Проверьте, запущен ли бэкенд.";
             _status = LoadStatus.Error;
         }
-    }
-
-    private enum LoadStatus
-    {
-        Loading,
-        Success,
-        Error
     }
 }
