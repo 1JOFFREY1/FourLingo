@@ -1,71 +1,143 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourLingo.Web.Services.Auth;
 
 namespace FourLingo.Web.Services;
 
 public class ApiClient : IApiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
     private readonly HttpClient _http;
+    private readonly TokenStore _tokens;
+    private readonly IAuthApiClient _authApi;
 
-    public ApiClient(HttpClient http)
+    public ApiClient(HttpClient http, TokenStore tokens, IAuthApiClient authApi)
     {
         _http = http;
+        _tokens = tokens;
+        _authApi = authApi;
     }
 
     public async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken = default)
     {
-        using var response = await _http.GetAsync(url, cancellationToken);
-        await EnsureSuccess(response, cancellationToken);
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
     }
 
     public async Task<string> GetStringAsync(string url, CancellationToken cancellationToken = default)
     {
-        using var response = await _http.GetAsync(url, cancellationToken);
-        await EnsureSuccess(response, cancellationToken);
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
-    private static async Task EnsureSuccess(HttpResponseMessage response, CancellationToken cancellationToken)
+    public async Task<TResponse?> PostJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
     {
-        if (response.IsSuccessStatusCode)
+        using var response = await SendAsync(
+            () => CreateJsonRequest(HttpMethod.Post, url, body),
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
+    public async Task PostJsonAsync<TRequest>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            () => CreateJsonRequest(HttpMethod.Post, url, body),
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task<TResponse?> PatchJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            () => CreateJsonRequest(HttpMethod.Patch, url, body),
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        Func<HttpRequestMessage> requestFactory,
+        CancellationToken cancellationToken)
+    {
+        var request = requestFactory();
+        ApplyAccessToken(request);
+        var response = await _http.SendAsync(request, cancellationToken);
+
+        if (response.StatusCode != HttpStatusCode.Unauthorized || string.IsNullOrEmpty(_tokens.AccessToken))
         {
-            return;
+            return response;
         }
 
-        var message = $"Сервер вернул код {(int)response.StatusCode}";
-        IReadOnlyDictionary<string, string[]> errors = new Dictionary<string, string[]>();
+        response.Dispose();
 
-        if (response.Content.Headers.ContentType?.MediaType == "application/problem+json")
+        var refreshed = await TryRefreshAsync(cancellationToken);
+        if (refreshed is null)
         {
-            try
-            {
-                var problem = await response.Content.ReadFromJsonAsync<ApiProblemDetails>(JsonOptions, cancellationToken);
-                if (problem is not null)
-                {
-                    if (!string.IsNullOrWhiteSpace(problem.Detail))
-                    {
-                        message = problem.Detail;
-                    }
-                    else if (!string.IsNullOrWhiteSpace(problem.Title))
-                    {
-                        message = problem.Title;
-                    }
-
-                    if (problem.Errors is { Count: > 0 })
-                    {
-                        errors = problem.Errors;
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // тело ответа не соответствует ProblemDetails — оставляем сообщение по коду
-            }
+            throw new ApiException(
+                "Сессия истекла. Войдите снова.",
+                HttpStatusCode.Unauthorized,
+                NoErrors);
         }
 
-        throw new ApiException(message, response.StatusCode, errors);
+        var retry = requestFactory();
+        ApplyAccessToken(retry);
+        return await _http.SendAsync(retry, cancellationToken);
+    }
+
+    private async Task<RefreshResponse?> TryRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var refreshed = await _authApi.TryRefreshAsync(cancellationToken);
+            _tokens.Set(refreshed?.AccessToken);
+            return refreshed;
+        }
+        catch (ApiException)
+        {
+            _tokens.Set(null);
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    private void ApplyAccessToken(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrEmpty(_tokens.AccessToken))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _tokens.AccessToken);
+        }
+    }
+
+    private static HttpRequestMessage CreateJsonRequest<TRequest>(HttpMethod method, string url, TRequest body)
+        => new(method, url)
+        {
+            Content = JsonContent.Create(body, options: JsonOptions)
+        };
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await ApiErrorReader.CreateAsync(response, cancellationToken);
+        }
     }
 }

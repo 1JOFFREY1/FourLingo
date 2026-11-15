@@ -8,5 +8,7 @@ public sealed class ApiProblemDetails
 
     public int? Status { get; set; }
 
+    public string? Code { get; set; }
+
     public Dictionary<string, string[]>? Errors { get; set; }
 }
