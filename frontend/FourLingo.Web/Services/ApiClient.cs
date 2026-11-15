@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace FourLingo.Web.Services;
 
-public class ApiClient
+public class ApiClient : IApiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
