@@ -49,6 +49,9 @@ jobs:
       - name: Build showcase
         run: dotnet build frontend/FourLingo.UI.Showcase/FourLingo.UI.Showcase.csproj --configuration Release
 
+      - name: Build web app
+        run: dotnet build frontend/FourLingo.Web/FourLingo.Web.csproj --configuration Release
+
       - name: Run component tests
         run: dotnet test frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --configuration Release
 
@@ -56,6 +59,7 @@ jobs:
         run: |
           dotnet format frontend/FourLingo.UI/FourLingo.UI.csproj --verify-no-changes --no-restore
           dotnet format frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --verify-no-changes --no-restore
+          dotnet format frontend/FourLingo.Web/FourLingo.Web.csproj --verify-no-changes --no-restore
 
       - name: Build backend solution
         run: dotnet build backend/FourLingo.slnx --configuration Release
