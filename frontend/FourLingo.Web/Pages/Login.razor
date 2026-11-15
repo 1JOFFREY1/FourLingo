@@ -1,0 +1,176 @@
+@page "/login"
+@inject AuthStateProvider Auth
+@inject IAuthApiClient AuthApi
+@inject NavigationManager Navigation
+
+<PageTitle>Вход — FourLingo</PageTitle>
+
+<div class="mx-auto w-full max-w-md">
+    <h1>Вход</h1>
+    <p class="mt-fl-2 text-text-muted">Войдите, чтобы продолжить обучение.</p>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="mt-fl-5">
+            <Alert Variant="AlertVariant.Danger" Title="Не удалось войти" Message="@_error" />
+        </div>
+    }
+
+    @if (_canResend)
+    {
+        <div class="mt-fl-3 flex flex-col items-start gap-fl-2">
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small"
+                    IsLoading="_isResending" OnClick="ResendAsync">
+                Отправить письмо ещё раз
+            </Button>
+            @if (!string.IsNullOrEmpty(_resendResult))
+            {
+                <p class="text-sm text-text-muted">@_resendResult</p>
+            }
+        </div>
+    }
+
+    <div class="mt-fl-5">
+        <Card>
+            <form class="flex flex-col gap-fl-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+                <TextField Label="Email" Type="email" IsRequired
+                           @bind-Value="_email"
+                           ErrorText="@(_errors["email"])"
+                           autocomplete="email" />
+
+                <PasswordInput Label="Пароль" IsRequired
+                               @bind-Value="_password"
+                               ErrorText="@(_errors["password"])"
+                               autocomplete="current-password" />
+
+                <Button Type="submit" IsBlock="true" IsLoading="_isBusy">Войти</Button>
+            </form>
+        </Card>
+    </div>
+
+    <div class="mt-fl-4 flex flex-col gap-fl-2 text-sm">
+        <NavLink href="/forgot-password" class="font-semibold text-brand-600 hover:text-brand-700">
+            Забыли пароль?
+        </NavLink>
+        <p class="text-text-muted">
+            Нет аккаунта?
+            <NavLink href="/register" class="font-semibold text-brand-600 hover:text-brand-700">Зарегистрироваться</NavLink>
+        </p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private readonly FormErrors _errors = new();
+
+    private string? _email;
+    private string? _password;
+    private string? _error;
+    private string? _resendResult;
+    private bool _canResend;
+    private bool _isBusy;
+    private bool _isResending;
+
+    private async Task SubmitAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _errors.Clear();
+        _error = null;
+        _resendResult = null;
+        _canResend = false;
+
+        var email = (_email ?? string.Empty).Trim();
+        if (AuthValidation.ValidateEmail(email) is { } emailError)
+        {
+            _errors.Set("email", emailError);
+        }
+
+        if (AuthValidation.ValidateRequiredPassword(_password) is { } passwordError)
+        {
+            _errors.Set("password", passwordError);
+        }
+
+        if (_errors.HasErrors)
+        {
+            return;
+        }
+
+        _isBusy = true;
+
+        try
+        {
+            await Auth.SignInAsync(email, _password!);
+            Navigation.NavigateTo(SafeReturnUrl(), replace: true);
+        }
+        catch (ApiException ex)
+        {
+            _errors.Apply(ex);
+            _error = ex.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Неверный email или пароль.",
+                HttpStatusCode.Forbidden => "Email не подтверждён. Проверьте почту.",
+                HttpStatusCode.Locked => "Слишком много неудачных попыток. Попробуйте позже.",
+                HttpStatusCode.TooManyRequests => RateLimitMessage(ex),
+                _ => ex.Message
+            };
+            _canResend = ex.StatusCode == HttpStatusCode.Forbidden;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        var email = (_email ?? string.Empty).Trim();
+        if (AuthValidation.ValidateEmail(email) is { } emailError)
+        {
+            _resendResult = emailError;
+            return;
+        }
+
+        _isResending = true;
+        _resendResult = null;
+
+        try
+        {
+            await AuthApi.ResendConfirmationAsync(new ResendConfirmationRequest(email));
+            _resendResult = "Если адрес зарегистрирован и не подтверждён, письмо отправлено.";
+        }
+        catch (ApiException ex)
+        {
+            _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
+                ? RateLimitMessage(ex)
+                : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _resendResult = "Не удалось связаться с сервером.";
+        }
+        finally
+        {
+            _isResending = false;
+        }
+    }
+
+    private string SafeReturnUrl()
+        => !string.IsNullOrEmpty(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//")
+            ? ReturnUrl
+            : "/";
+
+    private static string RateLimitMessage(ApiException exception)
+        => exception.RetryAfter is { TotalSeconds: > 0 } retryAfter
+            ? $"Слишком много запросов. Повторите через {(int)Math.Ceiling(retryAfter.TotalSeconds)} с."
+            : "Слишком много запросов. Попробуйте позже.";
+}

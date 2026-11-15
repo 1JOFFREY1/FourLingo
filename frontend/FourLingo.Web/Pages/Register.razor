@@ -1,0 +1,189 @@
+@page "/register"
+@inject IAuthApiClient AuthApi
+@inject NavigationManager Navigation
+
+<PageTitle>Регистрация — FourLingo</PageTitle>
+
+<div class="mx-auto w-full max-w-md">
+    <h1>Регистрация</h1>
+    <p class="mt-fl-2 text-text-muted">Создайте аккаунт, чтобы начать учить английский.</p>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="mt-fl-5">
+            <Alert Variant="AlertVariant.Danger" Title="Не удалось зарегистрироваться" Message="@_error" />
+        </div>
+    }
+
+    @if (_isRegistered)
+    {
+        <div class="mt-fl-5 flex flex-col items-start gap-fl-3">
+            <Alert Variant="AlertVariant.Success"
+                   Title="Аккаунт создан"
+                   Message="@($"Мы отправили письмо для подтверждения на {_registeredEmail}. В development ссылка пишется в лог API.")" />
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small"
+                    IsLoading="_isResending" OnClick="ResendAsync">
+                Отправить письмо ещё раз
+            </Button>
+            @if (!string.IsNullOrEmpty(_resendResult))
+            {
+                <p class="text-sm text-text-muted">@_resendResult</p>
+            }
+            <NavLink href="/login" class="font-semibold text-brand-600 hover:text-brand-700">Перейти ко входу</NavLink>
+        </div>
+    }
+    else
+    {
+        <div class="mt-fl-5">
+            <Card>
+                <form class="flex flex-col gap-fl-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+                    <TextField Label="Email" Type="email" IsRequired
+                               @bind-Value="_email"
+                               ErrorText="@(_errors["email"])"
+                               autocomplete="email" />
+
+                    <TextField Label="Имя" IsRequired
+                               @bind-Value="_displayName"
+                               ErrorText="@(_errors["displayName"])"
+                               HelperText="Так вас будут называть в приложении."
+                               autocomplete="nickname" />
+
+                    <PasswordInput Label="Пароль" IsRequired
+                                   @bind-Value="_password"
+                                   ErrorText="@(_errors["password"])"
+                                   HelperText="8–128 символов, минимум одна буква и одна цифра."
+                                   autocomplete="new-password" />
+
+                    <PasswordInput Label="Повторите пароль" IsRequired
+                                   @bind-Value="_passwordConfirmation"
+                                   ErrorText="@(_errors["passwordConfirmation"])"
+                                   autocomplete="new-password" />
+
+                    <Button Type="submit" IsBlock="true" IsLoading="_isBusy">Зарегистрироваться</Button>
+                </form>
+            </Card>
+        </div>
+
+        <p class="mt-fl-4 text-sm text-text-muted">
+            Уже есть аккаунт?
+            <NavLink href="/login" class="font-semibold text-brand-600 hover:text-brand-700">Войти</NavLink>
+        </p>
+    }
+</div>
+
+@code {
+    private readonly FormErrors _errors = new();
+
+    private string? _email;
+    private string? _displayName;
+    private string? _password;
+    private string? _passwordConfirmation;
+    private string? _error;
+    private string? _resendResult;
+    private string? _registeredEmail;
+    private bool _isRegistered;
+    private bool _isBusy;
+    private bool _isResending;
+
+    private async Task SubmitAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _errors.Clear();
+        _error = null;
+
+        var email = (_email ?? string.Empty).Trim();
+        var displayName = (_displayName ?? string.Empty).Trim();
+
+        if (AuthValidation.ValidateEmail(email) is { } emailError)
+        {
+            _errors.Set("email", emailError);
+        }
+
+        if (AuthValidation.ValidateDisplayName(displayName) is { } nameError)
+        {
+            _errors.Set("displayName", nameError);
+        }
+
+        if (AuthValidation.ValidateNewPassword(_password) is { } passwordError)
+        {
+            _errors.Set("password", passwordError);
+        }
+
+        if (!string.Equals(_password, _passwordConfirmation, StringComparison.Ordinal))
+        {
+            _errors.Set("passwordConfirmation", "Пароли не совпадают.");
+        }
+
+        if (_errors.HasErrors)
+        {
+            return;
+        }
+
+        _isBusy = true;
+
+        try
+        {
+            var response = await AuthApi.RegisterAsync(new RegisterRequest(email, _password!, displayName));
+            _registeredEmail = response.Email;
+            _isRegistered = true;
+        }
+        catch (ApiException ex)
+        {
+            _errors.Apply(ex);
+            _error = ex.StatusCode switch
+            {
+                HttpStatusCode.Conflict => "Пользователь с таким email уже существует.",
+                HttpStatusCode.TooManyRequests => RateLimitMessage(ex),
+                _ => _errors.HasErrors ? null : ex.Message
+            };
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        if (string.IsNullOrEmpty(_registeredEmail))
+        {
+            return;
+        }
+
+        _isResending = true;
+        _resendResult = null;
+
+        try
+        {
+            await AuthApi.ResendConfirmationAsync(new ResendConfirmationRequest(_registeredEmail));
+            _resendResult = "Письмо отправлено повторно.";
+        }
+        catch (ApiException ex)
+        {
+            _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
+                ? RateLimitMessage(ex)
+                : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _resendResult = "Не удалось связаться с сервером.";
+        }
+        finally
+        {
+            _isResending = false;
+        }
+    }
+
+    private static string RateLimitMessage(ApiException exception)
+        => exception.RetryAfter is { TotalSeconds: > 0 } retryAfter
+            ? $"Слишком много запросов. Повторите через {(int)Math.Ceiling(retryAfter.TotalSeconds)} с."
+            : "Слишком много запросов. Попробуйте позже.";
+}
