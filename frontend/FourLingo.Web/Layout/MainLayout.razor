@@ -1,0 +1,50 @@
+﻿@inherits LayoutComponentBase
+
+<div class="flex min-h-screen flex-col bg-canvas text-text md:flex-row">
+    <aside class="bg-text text-white md:min-h-screen md:w-56 md:shrink-0">
+        <div class="flex items-center gap-fl-2 px-fl-5 pt-fl-5 pb-fl-4">
+            <span class="text-lg leading-none" aria-hidden="true">🐸</span>
+            <NavLink href="/" Match="NavLinkMatch.All" class="text-lg font-bold tracking-tight text-white">
+                FourLingo
+            </NavLink>
+        </div>
+
+        <nav class="flex gap-fl-1 overflow-x-auto px-fl-3 pb-fl-3 md:flex-col md:overflow-visible">
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-item" ActiveClass="nav-item-active">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                Главная
+            </NavLink>
+            <NavLink href="/courses" class="nav-item" ActiveClass="nav-item-active">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                Уроки
+            </NavLink>
+            <NavLink href="/review" class="nav-item" ActiveClass="nav-item-active">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                Повторение
+            </NavLink>
+            <NavLink href="/chat" class="nav-item" ActiveClass="nav-item-active">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+                ИИ-чат
+            </NavLink>
+            <NavLink href="/profile" class="nav-item" ActiveClass="nav-item-active">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                Профиль
+            </NavLink>
+        </nav>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+        <header class="flex items-center justify-end px-fl-5 pt-fl-5 md:px-fl-8">
+            <Avatar Name="Гость" Size="ControlSize.Small" />
+        </header>
+
+        <main class="flex-1 px-fl-5 pb-fl-10 md:px-fl-8">
+            <div class="flex flex-col gap-fl-6 lg:flex-row">
+                <div class="min-w-0 flex-1">
+                    @Body
+                </div>
+                <SectionOutlet SectionName="SideRail" />
+            </div>
+        </main>
+    </div>
+</div>
