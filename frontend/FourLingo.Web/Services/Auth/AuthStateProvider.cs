@@ -24,6 +24,13 @@ public sealed class AuthStateProvider : AuthenticationStateProvider
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(_state);
 
+    /// <summary>Признак выхода: в это время защищённые страницы не должны уводить на /login.</summary>
+    public bool IsSigningOut { get; private set; }
+
+    public void BeginSignOut() => IsSigningOut = true;
+
+    public void CompleteSignOut() => IsSigningOut = false;
+
     /// <summary>Пробует восстановить сессию по refresh-cookie при старте приложения.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
