@@ -1,8 +1,15 @@
 @inject NavigationManager Navigation
+@inject AuthStateProvider Auth
 
 @code {
     protected override void OnInitialized()
     {
+        if (Auth.IsSigningOut)
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
         var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
         var returnUrl = string.IsNullOrEmpty(relative) ? "/" : "/" + relative;
 

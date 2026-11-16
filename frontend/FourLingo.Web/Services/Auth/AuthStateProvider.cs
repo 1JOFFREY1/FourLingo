@@ -24,6 +24,13 @@ public sealed class AuthStateProvider : AuthenticationStateProvider
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(_state);
 
+    /// <summary>Признак выхода: в это время защищённые страницы не должны уводить на /login.</summary>
+    public bool IsSigningOut { get; private set; }
+
+    public void BeginSignOut() => IsSigningOut = true;
+
+    public void CompleteSignOut() => IsSigningOut = false;
+
     /// <summary>Пробует восстановить сессию по refresh-cookie при старте приложения.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -81,6 +88,23 @@ public sealed class AuthStateProvider : AuthenticationStateProvider
         {
             _tokens.Set(null);
         }
+    }
+
+    /// <summary>Обновляет имя в текущей сессии без повторного входа.</summary>
+    public void UpdateDisplayName(string displayName)
+    {
+        if (_state.User.Identity is not ClaimsIdentity { IsAuthenticated: true } identity)
+        {
+            return;
+        }
+
+        var claims = identity.Claims
+            .Where(claim => claim.Type != ClaimTypes.Name)
+            .Append(new Claim(ClaimTypes.Name, displayName));
+
+        _state = new AuthenticationState(new ClaimsPrincipal(
+            new ClaimsIdentity(claims, authenticationType: "FourLingo")));
+        NotifyAuthenticationStateChanged(Task.FromResult(_state));
     }
 
     private void OnTokenChanged()
