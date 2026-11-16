@@ -1,5 +1,4 @@
 using FourLingo.Web;
-using FourLingo.Web.Auth;
 using FourLingo.Web.Services;
 using FourLingo.Web.Services.Auth;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -27,15 +26,10 @@ builder.Services.AddHttpClient<IApiClient, ApiClient>(client =>
 }).AddHttpMessageHandler<CredentialsHandler>();
 
 builder.Services.AddAuthorizationCore();
-builder.Services.AddScoped<AuthStateProvider>();
-builder.Services.AddScoped<AuthenticationStateProvider>(services =>
+builder.Services.AddSingleton<AuthStateProvider>();
+builder.Services.AddSingleton<AuthenticationStateProvider>(services =>
     services.GetRequiredService<AuthStateProvider>());
 
 var host = builder.Build();
-
-using (var startupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
-{
-    await host.Services.GetRequiredService<AuthStateProvider>().InitializeAsync(startupTimeout.Token);
-}
 
 await host.RunAsync();

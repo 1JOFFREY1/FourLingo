@@ -1,9 +1,8 @@
 using System.Security.Claims;
 using FourLingo.Web.Services;
-using FourLingo.Web.Services.Auth;
 using Microsoft.AspNetCore.Components.Authorization;
 
-namespace FourLingo.Web.Auth;
+namespace FourLingo.Web.Services.Auth;
 
 public sealed class AuthStateProvider : AuthenticationStateProvider
 {
