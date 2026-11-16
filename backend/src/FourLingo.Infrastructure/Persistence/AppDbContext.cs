@@ -1,3 +1,4 @@
+using FourLingo.Domain.Content;
 using FourLingo.Domain.Users;
 using FourLingo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -11,9 +12,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<Course> Courses => Set<Course>();
+
+    public DbSet<Module> Modules => Set<Module>();
+
+    public DbSet<Lesson> Lessons => Set<Lesson>();
+
+    public DbSet<Exercise> Exercises => Set<Exercise>();
+
+    public DbSet<ExerciseOption> ExerciseOptions => Set<ExerciseOption>();
+
+    public DbSet<TopicTag> TopicTags => Set<TopicTag>();
+
+    public DbSet<ExerciseTag> ExerciseTags => Set<ExerciseTag>();
+
+    public DbSet<LessonAttempt> LessonAttempts => Set<LessonAttempt>();
+
+    public DbSet<ExerciseAttempt> ExerciseAttempts => Set<ExerciseAttempt>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         builder.Entity<AppUser>(user =>
         {
