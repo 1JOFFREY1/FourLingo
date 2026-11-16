@@ -1,0 +1,66 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Audio Stub Exercise">
+    <div class="space-y-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Аудирование (Заготовка)</span>
+        <div class="text-lg font-medium text-slate-950">@Exercise.Prompt</div>
+    </div>
+
+    <!-- Аудио плеер заглушка -->
+    <div class="p-6 bg-indigo-50/60 border-2 border-indigo-100 rounded-2xl flex items-center space-x-4">
+        <button type="button"
+                @onclick="TogglePlay"
+                class="w-14 h-14 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 transition-colors shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-300">
+            @if (isPlaying)
+            {
+                <span class="text-xl">❚❚</span>
+            }
+            else
+            {
+                <span class="text-xl ml-1">▶</span>
+            }
+        </button>
+        <div class="flex-1">
+            <div class="text-sm font-semibold text-indigo-900">@(isPlaying ? "Воспроизведение аудио..." : "Прослушайте аудиозапись")</div>
+            <div class="text-xs text-indigo-600">Аудио-симулятор для практики восприятия на слух</div>
+        </div>
+    </div>
+
+    <div>
+        <TextField Label="Что вы услышали?"
+                   Placeholder="Введите услышанное предложение..."
+                   @bind-Value="UserAnswer"
+                   Disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
+    </div>
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                Disabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
+                IsBusy="@(Status == ExerciseStatus.Submitting)"
+                @onclick="Submit">
+            Ответить
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
+
+    private string UserAnswer = string.Empty;
+    private bool isPlaying = false;
+
+    private void TogglePlay()
+    {
+        isPlaying = !isPlaying;
+    }
+
+    private async Task Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(UserAnswer) && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(UserAnswer.Trim());
+        }
+    }
+}
