@@ -34,8 +34,21 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="flex items-center justify-end px-fl-5 pt-fl-5 md:px-fl-8">
-            <Avatar Name="Гость" Size="ControlSize.Small" />
+        <header class="flex items-center justify-end gap-fl-3 px-fl-5 pt-fl-5 md:px-fl-8">
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <NavLink href="/profile" class="flex items-center gap-fl-2 text-sm font-semibold text-text">
+                        <Avatar Name="@DisplayName(auth)" Size="ControlSize.Small" />
+                        <span class="hidden sm:inline">@DisplayName(auth)</span>
+                    </NavLink>
+                </Authorized>
+                <NotAuthorized>
+                    <div class="flex items-center gap-fl-4 text-sm">
+                        <NavLink href="/login" class="font-semibold text-text">Войти</NavLink>
+                        <NavLink href="/register" class="font-semibold text-brand-600 hover:text-brand-700">Регистрация</NavLink>
+                    </div>
+                </NotAuthorized>
+            </AuthorizeView>
         </header>
 
         <main class="flex-1 px-fl-5 pb-fl-10 md:px-fl-8">
@@ -48,3 +61,12 @@
         </main>
     </div>
 </div>
+
+@code {
+    private const string DefaultDisplayName = "Пользователь";
+
+    private static string DisplayName(AuthenticationState state)
+        => string.IsNullOrWhiteSpace(state.User.Identity?.Name)
+            ? DefaultDisplayName
+            : state.User.Identity!.Name!;
+}

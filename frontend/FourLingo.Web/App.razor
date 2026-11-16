@@ -1,6 +1,54 @@
-﻿<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-</Router>
+﻿@inject AuthStateProvider Auth
+
+<CascadingAuthenticationState>
+    @if (!_isReady)
+    {
+        <div class="flex min-h-screen flex-col items-center justify-center gap-fl-4 bg-canvas">
+            <span class="text-lg font-bold tracking-tight">🐸 FourLingo</span>
+            <Spinner Label="Загружаем сессию…" />
+            <span class="text-sm text-text-muted">Загружаем сессию…</span>
+        </div>
+    }
+    else
+    {
+        <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                    <NotAuthorized>
+                        <RedirectToLogin />
+                    </NotAuthorized>
+                    <Authorizing>
+                        <div class="flex justify-center py-fl-10">
+                            <Spinner Label="Проверяем доступ…" />
+                        </div>
+                    </Authorizing>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            </Found>
+        </Router>
+    }
+</CascadingAuthenticationState>
+
+@code {
+    private bool _isReady;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        using var startupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        try
+        {
+            await Auth.InitializeAsync(startupTimeout.Token);
+        }
+        finally
+        {
+            _isReady = true;
+            StateHasChanged();
+        }
+    }
+}

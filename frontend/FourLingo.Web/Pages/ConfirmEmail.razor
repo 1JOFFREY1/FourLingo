@@ -1,0 +1,135 @@
+@page "/confirm-email"
+@inject IAuthApiClient AuthApi
+@inject NavigationManager Navigation
+
+<PageTitle>Подтверждение email — FourLingo</PageTitle>
+
+<div class="mx-auto w-full max-w-md">
+    <h1>Подтверждение email</h1>
+
+    <div class="mt-fl-5">
+        @switch (_status)
+        {
+            case LoadStatus.Loading:
+                <div class="flex justify-center py-fl-8">
+                    <Spinner Label="Подтверждаем email…" />
+                </div>
+                break;
+
+            case LoadStatus.Success:
+                <div class="flex flex-col items-start gap-fl-3">
+                    <Alert Variant="AlertVariant.Success"
+                           Title="Email подтверждён"
+                           Message="Теперь можно войти в аккаунт." />
+                    <NavLink href="/login" class="font-semibold text-brand-600 hover:text-brand-700">Перейти ко входу</NavLink>
+                </div>
+                break;
+
+            case LoadStatus.Error:
+                <div class="flex flex-col items-start gap-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось подтвердить email" Message="@_error" />
+
+                    <p class="text-sm text-text-muted">
+                        Укажите email, на который зарегистрирован аккаунт, и мы отправим новое письмо.
+                    </p>
+
+                    <form class="flex w-full flex-col gap-fl-3" @onsubmit="ResendAsync" @onsubmit:preventDefault novalidate>
+                        <TextField Label="Email" Type="email" IsRequired
+                                   @bind-Value="_email"
+                                   ErrorText="@(_emailError)"
+                                   autocomplete="email" />
+                        <Button Type="submit" Variant="ButtonVariant.Secondary" IsLoading="_isResending">
+                            Отправить письмо ещё раз
+                        </Button>
+                    </form>
+
+                    @if (!string.IsNullOrEmpty(_resendResult))
+                    {
+                        <p class="text-sm text-text-muted">@_resendResult</p>
+                    }
+
+                    <NavLink href="/login" class="font-semibold text-brand-600 hover:text-brand-700">Вернуться ко входу</NavLink>
+                </div>
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public Guid? UserId { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Token { get; set; }
+
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+    private string? _email;
+    private string? _emailError;
+    private string? _resendResult;
+    private bool _isResending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (UserId is null || string.IsNullOrWhiteSpace(Token))
+        {
+            _status = LoadStatus.Error;
+            _error = "В ссылке нет данных подтверждения. Откройте ссылку из письма ещё раз.";
+            return;
+        }
+
+        try
+        {
+            await AuthApi.ConfirmEmailAsync(new ConfirmEmailRequest(UserId.Value, Token));
+            _status = LoadStatus.Success;
+            Navigation.NavigateTo("/confirm-email", replace: true);
+        }
+        catch (ApiException ex)
+        {
+            _status = LoadStatus.Error;
+            _error = ex.Code == "expired_token"
+                ? "Срок действия ссылки истёк. Запросите новое письмо."
+                : "Ссылка недействительна. Запросите новое письмо.";
+        }
+        catch (HttpRequestException)
+        {
+            _status = LoadStatus.Error;
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        _emailError = null;
+        _resendResult = null;
+
+        var email = (_email ?? string.Empty).Trim();
+        if (AuthValidation.ValidateEmail(email) is { } emailError)
+        {
+            _emailError = emailError;
+            return;
+        }
+
+        _isResending = true;
+
+        try
+        {
+            await AuthApi.ResendConfirmationAsync(new ResendConfirmationRequest(email));
+            _resendResult = "Если адрес зарегистрирован и не подтверждён, письмо отправлено.";
+        }
+        catch (ApiException ex)
+        {
+            _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
+                ? "Слишком много запросов. Попробуйте позже."
+                : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _resendResult = "Не удалось связаться с сервером.";
+        }
+        finally
+        {
+            _isResending = false;
+        }
+    }
+}
