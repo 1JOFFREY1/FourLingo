@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FourLingo.Api/FourLingo.Api.csproj" />
+    <Project Path="src/FourLingo.Application/FourLingo.Application.csproj" />
+    <Project Path="src/FourLingo.Domain/FourLingo.Domain.csproj" />
+    <Project Path="src/FourLingo.Infrastructure/FourLingo.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FourLingo.IntegrationTests/FourLingo.IntegrationTests.csproj" />
+    <Project Path="tests/FourLingo.UnitTests/FourLingo.UnitTests.csproj" />
+  </Folder>
+</Solution>
