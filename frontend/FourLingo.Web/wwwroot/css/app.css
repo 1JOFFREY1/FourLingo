@@ -1,0 +1,101 @@
+/* Стили только для загрузки Blazor WebAssembly. Дизайн-токены и компоненты приходят из FourLingo.UI. */
+
+#blazor-error-ui {
+    background: var(--fl-color-surface-muted);
+    border-top: 1px solid var(--fl-color-danger-border);
+    bottom: 0;
+    box-shadow: var(--fl-shadow-lg);
+    color: var(--fl-color-danger);
+    display: none;
+    left: 0;
+    padding: var(--fl-space-3) var(--fl-space-5);
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: var(--fl-space-4);
+    top: var(--fl-space-3);
+}
+
+.blazor-error-boundary::after {
+    content: "Произошла ошибка.";
+}
+
+.loading-progress {
+    display: block;
+    height: 8rem;
+    inset: 20vh 0 auto 0;
+    margin: 0 auto;
+    position: absolute;
+    width: 8rem;
+}
+
+.loading-progress circle {
+    fill: none;
+    stroke: var(--fl-color-border);
+    stroke-width: 0.6rem;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+}
+
+.loading-progress circle:last-child {
+    stroke: var(--fl-color-brand-500);
+    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
+    transition: stroke-dasharray 0.05s ease-in-out;
+}
+
+.loading-progress-text {
+    font-weight: var(--fl-font-weight-semibold);
+    inset: calc(20vh + 3.25rem) 0 auto 0.2rem;
+    position: absolute;
+    text-align: center;
+}
+
+.loading-progress-text::after {
+    content: var(--blazor-load-percentage-text, "Загрузка");
+}
+
+.valid.modified:not([type=checkbox]) {
+    outline: 1px solid var(--fl-color-success-strong);
+}
+
+.invalid {
+    outline: 1px solid var(--fl-color-danger);
+}
+
+.validation-message {
+    color: var(--fl-color-danger);
+}
+
+/* Навигация в сайдбаре: класс навешивается на NavLink, поэтому стили глобальные. */
+.nav-item {
+    align-items: center;
+    border-radius: var(--fl-radius-md);
+    color: rgba(255, 255, 255, 0.78);
+    display: flex;
+    flex-shrink: 0;
+    font-size: var(--fl-font-size-sm);
+    gap: var(--fl-space-3);
+    padding: var(--fl-space-2) var(--fl-space-3);
+    text-decoration: none;
+}
+
+.nav-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.nav-item:focus-visible {
+    outline: var(--fl-width-focus-ring) solid var(--fl-color-brand-500);
+    outline-offset: 2px;
+}
+
+.nav-item-active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-weight: var(--fl-font-weight-semibold);
+}

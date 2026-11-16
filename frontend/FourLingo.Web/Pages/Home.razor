@@ -1,0 +1,73 @@
+﻿@page "/"
+@inject IApiClient Api
+
+<PageTitle>FourLingo — главная</PageTitle>
+
+<h1>Главная</h1>
+<p class="mt-fl-2 max-w-2xl text-text-muted">
+    Платформа для изучения английского: уроки по уровням CEFR, интервальные повторения,
+    ИИ-собеседник и прозрачный прогресс.
+</p>
+
+<section class="mt-fl-8 max-w-2xl">
+    <h2 class="text-lg font-semibold">Статус API</h2>
+    <div class="mt-fl-3">
+        @switch (_status)
+        {
+            case LoadStatus.Loading:
+                <Spinner Label="Проверяем API…" />
+                break;
+            case LoadStatus.Success:
+                <Alert Variant="AlertVariant.Success"
+                       Title="API доступен"
+                       Message="@($"Ответ /health: {_health}")" />
+                break;
+            case LoadStatus.Error:
+                <div class="flex flex-col items-start gap-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="API недоступен" Message="@_error" />
+                    <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+                </div>
+                break;
+        }
+    </div>
+</section>
+
+@code {
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _health;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            _health = await Api.GetStringAsync("health", cts.Token);
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось подключиться к API. Проверьте, запущен ли бэкенд.";
+            _status = LoadStatus.Error;
+        }
+    }
+}

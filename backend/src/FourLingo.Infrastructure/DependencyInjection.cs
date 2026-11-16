@@ -1,7 +1,18 @@
+using System.Text;
+using FourLingo.Application.Abstractions;
+using FourLingo.Application.Auth;
+using FourLingo.Application.Users;
+using FourLingo.Domain.Users;
+using FourLingo.Infrastructure.Email;
+using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
 
 namespace FourLingo.Infrastructure;
 
@@ -9,7 +20,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         var connectionString = configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException(
@@ -17,6 +29,96 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlite(connectionString, sqlite => sqlite.CommandTimeout(30)));
+
+        var jwtOptions = configuration
+            .GetSection(JwtOptions.SectionName)
+            .Get<JwtOptions>() ?? new JwtOptions();
+
+        if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))
+        {
+            throw new InvalidOperationException(
+                environment.IsDevelopment()
+                    ? "Jwt:SigningKey is not configured for development."
+                    : "Jwt:SigningKey is not configured.");
+        }
+
+        if (Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
+        {
+            throw new InvalidOperationException(
+                "Jwt:SigningKey must be at least 32 bytes long.");
+        }
+
+        services.AddSingleton(jwtOptions);
+        services.AddSingleton(TimeProvider.System);
+
+        services.AddDataProtection();
+
+        services
+            .AddIdentityCore<AppUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+
+                options.SignIn.RequireConfirmedEmail = true;
+
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddDefaultTokenProviders();
+
+        var signingKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(jwtOptions.SigningKey));
+
+        services
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwtOptions.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwtOptions.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = signingKey,
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(30),
+                    NameClaimType = "sub",
+                    RoleClaimType = "role"
+                };
+            });
+
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(
+                AuthorizationPolicies.Student,
+                policy => policy.RequireRole(Roles.Student));
+
+            options.AddPolicy(
+                AuthorizationPolicies.Admin,
+                policy => policy.RequireRole(Roles.Admin));
+
+            options.AddPolicy(
+                AuthorizationPolicies.StudentOrAdmin,
+                policy => policy.RequireRole(Roles.Student, Roles.Admin));
+        });
+
+        services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IUserProfileService, UserProfileService>();
+        services.AddScoped<IEmailSender, LogEmailSender>();
+        services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
 
         return services;
     }

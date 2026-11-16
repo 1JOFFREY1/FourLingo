@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FourLingo.Application\FourLingo.Application.csproj" />
     <ProjectReference Include="..\..\src\FourLingo.Domain\FourLingo.Domain.csproj" />
+    <ProjectReference Include="..\..\src\FourLingo.Infrastructure\FourLingo.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

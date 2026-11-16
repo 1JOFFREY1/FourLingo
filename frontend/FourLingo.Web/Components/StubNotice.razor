@@ -1,0 +1,17 @@
+<Card Title="@Title" Eyebrow="@($"Этап {(int)Stage}")">
+    <div class="flex flex-col items-start gap-fl-2">
+        <Badge Variant="BadgeVariant.Brand">Появится на этапе @((int)Stage)</Badge>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <p class="text-text-muted">@Description</p>
+        }
+    </div>
+</Card>
+
+@code {
+    [Parameter, EditorRequired] public ProjectStage Stage { get; set; }
+
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public string? Description { get; set; }
+}
