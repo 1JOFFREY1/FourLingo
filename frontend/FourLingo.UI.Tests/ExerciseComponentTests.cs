@@ -12,10 +12,10 @@ public class ExerciseComponentTests : TestContext
     public void ChoiceExercise_SubmitsSelectedOption()
     {
         string? submittedAnswer = null;
-        var exercise = new ExerciseDto 
-        { 
-            Prompt = "Translate 'Hello'", 
-            Options = new List<string> { "Привет", "Пока" } 
+        var exercise = new ExerciseDto
+        {
+            Prompt = "Translate 'Hello'",
+            Options = new List<string> { "Привет", "Пока" }
         };
 
         var cut = RenderComponent<ChoiceExercise>(parameters => parameters
@@ -50,13 +50,13 @@ public class ExerciseComponentTests : TestContext
     public void MatchingExercise_SubmitsMatchesDictionary()
     {
         Dictionary<string, string>? submittedMatches = null;
-        var exercise = new ExerciseDto 
-        { 
+        var exercise = new ExerciseDto
+        {
             Prompt = "Match items",
-            MatchingPairs = new List<MatchingPair> 
-            { 
-                new MatchingPair { Left = "A", Right = "1" } 
-            } 
+            MatchingPairs = new List<MatchingPair>
+            {
+                new MatchingPair { Left = "A", Right = "1" }
+            }
         };
 
         var cut = RenderComponent<MatchingExercise>(parameters => parameters
