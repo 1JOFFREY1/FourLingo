@@ -6,7 +6,7 @@ using FourLingo.Web.Services.Auth;
 
 namespace FourLingo.Web.Services;
 
-public class ApiClient : IApiClient
+public class ApiClient : IApiClient, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
@@ -14,6 +14,7 @@ public class ApiClient : IApiClient
     private readonly HttpClient _http;
     private readonly TokenStore _tokens;
     private readonly IAuthApiClient _authApi;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     public ApiClient(HttpClient http, TokenStore tokens, IAuthApiClient authApi)
     {
@@ -75,19 +76,18 @@ public class ApiClient : IApiClient
         Func<HttpRequestMessage> requestFactory,
         CancellationToken cancellationToken)
     {
-        var request = requestFactory();
-        ApplyAccessToken(request);
+        var accessToken = _tokens.AccessToken;
+        var request = CreateAuthorizedRequest(requestFactory, accessToken);
         var response = await _http.SendAsync(request, cancellationToken);
 
-        if (response.StatusCode != HttpStatusCode.Unauthorized || string.IsNullOrEmpty(_tokens.AccessToken))
+        if (response.StatusCode != HttpStatusCode.Unauthorized || string.IsNullOrEmpty(accessToken))
         {
             return response;
         }
 
         response.Dispose();
 
-        var refreshed = await TryRefreshAsync(cancellationToken);
-        if (refreshed is null)
+        if (!await RefreshSessionAsync(accessToken, cancellationToken))
         {
             throw new ApiException(
                 "Сессия истекла. Войдите снова.",
@@ -95,36 +95,64 @@ public class ApiClient : IApiClient
                 NoErrors);
         }
 
-        var retry = requestFactory();
-        ApplyAccessToken(retry);
+        var retry = CreateAuthorizedRequest(requestFactory, _tokens.AccessToken);
         return await _http.SendAsync(retry, cancellationToken);
     }
 
-    private async Task<RefreshResponse?> TryRefreshAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Обновляет сессию один раз для всех параллельных 401: первый запрос ротирует refresh-cookie,
+    /// остальные переиспользуют новый access-токен вместо повторного refresh.
+    /// </summary>
+    private async Task<bool> RefreshSessionAsync(string tokenBeforeRequest, CancellationToken cancellationToken)
     {
+        await _refreshLock.WaitAsync(cancellationToken);
+
         try
         {
-            var refreshed = await _authApi.TryRefreshAsync(cancellationToken);
-            _tokens.Set(refreshed?.AccessToken);
-            return refreshed;
+            if (_tokens.AccessToken != tokenBeforeRequest)
+            {
+                return _tokens.AccessToken is not null;
+            }
+
+            try
+            {
+                var refreshed = await _authApi.TryRefreshAsync(cancellationToken);
+                if (refreshed is null)
+                {
+                    _tokens.Set(null);
+                    return false;
+                }
+
+                _tokens.Set(refreshed.AccessToken);
+                return true;
+            }
+            catch (ApiException)
+            {
+                _tokens.Set(null);
+                return false;
+            }
+            catch (HttpRequestException)
+            {
+                return false;
+            }
         }
-        catch (ApiException)
+        finally
         {
-            _tokens.Set(null);
-            return null;
-        }
-        catch (HttpRequestException)
-        {
-            return null;
+            _refreshLock.Release();
         }
     }
 
-    private void ApplyAccessToken(HttpRequestMessage request)
+    private static HttpRequestMessage CreateAuthorizedRequest(
+        Func<HttpRequestMessage> requestFactory,
+        string? accessToken)
     {
-        if (!string.IsNullOrEmpty(_tokens.AccessToken))
+        var request = requestFactory();
+        if (!string.IsNullOrEmpty(accessToken))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _tokens.AccessToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         }
+
+        return request;
     }
 
     private static HttpRequestMessage CreateJsonRequest<TRequest>(HttpMethod method, string url, TRequest body)
@@ -132,6 +160,12 @@ public class ApiClient : IApiClient
         {
             Content = JsonContent.Create(body, options: JsonOptions)
         };
+
+    public void Dispose()
+    {
+        _refreshLock.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
