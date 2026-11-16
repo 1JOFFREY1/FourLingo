@@ -18,6 +18,10 @@ internal sealed class FakeAuthApiClient : IAuthApiClient
 
     public int RegisterCalls { get; private set; }
 
+    public int LogoutCalls { get; private set; }
+
+    public bool LogoutCompleted { get; private set; }
+
     public Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         LoginCalls++;
@@ -50,5 +54,10 @@ internal sealed class FakeAuthApiClient : IAuthApiClient
     public Task<RefreshResponse?> TryRefreshAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<RefreshResponse?>(null);
 
-    public Task LogoutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task LogoutAsync(CancellationToken cancellationToken = default)
+    {
+        LogoutCalls++;
+        LogoutCompleted = true;
+        return Task.CompletedTask;
+    }
 }
