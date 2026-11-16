@@ -38,8 +38,8 @@
             <AuthorizeView>
                 <Authorized Context="auth">
                     <NavLink href="/profile" class="flex items-center gap-fl-2 text-sm font-semibold text-text">
-                        <Avatar Name="@auth.User.Identity?.Name" Size="ControlSize.Small" />
-                        <span class="hidden sm:inline">@auth.User.Identity?.Name</span>
+                        <Avatar Name="@DisplayName(auth)" Size="ControlSize.Small" />
+                        <span class="hidden sm:inline">@DisplayName(auth)</span>
                     </NavLink>
                 </Authorized>
                 <NotAuthorized>
@@ -61,3 +61,12 @@
         </main>
     </div>
 </div>
+
+@code {
+    private const string DefaultDisplayName = "Пользователь";
+
+    private static string DisplayName(AuthenticationState state)
+        => string.IsNullOrWhiteSpace(state.User.Identity?.Name)
+            ? DefaultDisplayName
+            : state.User.Identity!.Name!;
+}
