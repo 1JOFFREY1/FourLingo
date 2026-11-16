@@ -1,5 +1,6 @@
 @page "/confirm-email"
 @inject IAuthApiClient AuthApi
+@inject NavigationManager Navigation
 
 <PageTitle>Подтверждение email — FourLingo</PageTitle>
 
@@ -81,6 +82,7 @@
         {
             await AuthApi.ConfirmEmailAsync(new ConfirmEmailRequest(UserId.Value, Token));
             _status = LoadStatus.Success;
+            Navigation.NavigateTo("/confirm-email", replace: true);
         }
         catch (ApiException ex)
         {
