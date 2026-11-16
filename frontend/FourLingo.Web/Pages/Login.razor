@@ -111,15 +111,20 @@
         catch (ApiException ex)
         {
             _errors.Apply(ex);
+            _canResend = ex.Code == "email_not_confirmed";
             _error = ex.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => "Неверный email или пароль.",
-                HttpStatusCode.Forbidden => "Email не подтверждён. Проверьте почту.",
+                HttpStatusCode.Forbidden when _canResend => "Email не подтверждён. Проверьте почту.",
                 HttpStatusCode.Locked => "Слишком много неудачных попыток. Попробуйте позже.",
-                HttpStatusCode.TooManyRequests => RateLimitMessage(ex),
+                HttpStatusCode.TooManyRequests => ex.ToRateLimitMessage(),
                 _ => ex.Message
             };
-            _canResend = ex.StatusCode == HttpStatusCode.Forbidden;
+
+            if (_errors.HasErrors)
+            {
+                _error = null;
+            }
         }
         catch (HttpRequestException)
         {
@@ -151,7 +156,7 @@
         catch (ApiException ex)
         {
             _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
-                ? RateLimitMessage(ex)
+                ? ex.ToRateLimitMessage()
                 : ex.Message;
         }
         catch (HttpRequestException)
@@ -168,9 +173,4 @@
         => !string.IsNullOrEmpty(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//")
             ? ReturnUrl
             : "/";
-
-    private static string RateLimitMessage(ApiException exception)
-        => exception.RetryAfter is { TotalSeconds: > 0 } retryAfter
-            ? $"Слишком много запросов. Повторите через {(int)Math.Ceiling(retryAfter.TotalSeconds)} с."
-            : "Слишком много запросов. Попробуйте позже.";
 }

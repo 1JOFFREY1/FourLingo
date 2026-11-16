@@ -40,7 +40,7 @@
                     <TextField Label="Email" Type="email" IsRequired
                                @bind-Value="_email"
                                ErrorText="@(_errors["email"])"
-                               autocomplete="email" />
+                               autocomplete="username" />
 
                     <TextField Label="Имя" IsRequired
                                @bind-Value="_displayName"
@@ -137,9 +137,14 @@
             _error = ex.StatusCode switch
             {
                 HttpStatusCode.Conflict => "Пользователь с таким email уже существует.",
-                HttpStatusCode.TooManyRequests => RateLimitMessage(ex),
-                _ => _errors.HasErrors ? null : ex.Message
+                HttpStatusCode.TooManyRequests => ex.ToRateLimitMessage(),
+                _ => ex.Message
             };
+
+            if (_errors.HasErrors)
+            {
+                _error = null;
+            }
         }
         catch (HttpRequestException)
         {
@@ -169,7 +174,7 @@
         catch (ApiException ex)
         {
             _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
-                ? RateLimitMessage(ex)
+                ? ex.ToRateLimitMessage()
                 : ex.Message;
         }
         catch (HttpRequestException)
@@ -181,9 +186,4 @@
             _isResending = false;
         }
     }
-
-    private static string RateLimitMessage(ApiException exception)
-        => exception.RetryAfter is { TotalSeconds: > 0 } retryAfter
-            ? $"Слишком много запросов. Повторите через {(int)Math.Ceiling(retryAfter.TotalSeconds)} с."
-            : "Слишком много запросов. Попробуйте позже.";
 }
