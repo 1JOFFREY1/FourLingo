@@ -87,6 +87,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     db.Database.Migrate();
     db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
     await RoleSeeder.SeedAsync(scope.ServiceProvider);
+    await ContentSeeder.SeedAsync(db);
 }
 
 app.UseExceptionHandler();
