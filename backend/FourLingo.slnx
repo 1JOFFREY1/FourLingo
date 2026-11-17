@@ -10,6 +10,8 @@
     <Project Path="tests/FourLingo.UnitTests/FourLingo.UnitTests.csproj" />
   </Folder>
   <Folder Name="/frontend/">
+    <Project Path="../frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj" />
     <Project Path="../frontend/FourLingo.Web/FourLingo.Web.csproj" />
+    <Project Path="../frontend/FourLingo.Web.Tests/FourLingo.Web.Tests.csproj" />
   </Folder>
 </Solution>
