@@ -1,8 +1,10 @@
 using System.Text;
 using FourLingo.Application.Abstractions;
 using FourLingo.Application.Auth;
+using FourLingo.Application.Content;
 using FourLingo.Application.Users;
 using FourLingo.Domain.Users;
+using FourLingo.Infrastructure.Content;
 using FourLingo.Infrastructure.Email;
 using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
@@ -114,6 +116,7 @@ public static class DependencyInjection
 
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
+        services.AddScoped<IContentCatalogService, ContentCatalogService>();
         services.AddScoped<IEmailSender, LogEmailSender>();
         services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
