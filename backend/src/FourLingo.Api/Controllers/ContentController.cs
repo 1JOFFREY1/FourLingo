@@ -8,7 +8,9 @@ namespace FourLingo.Api.Controllers;
 
 [Authorize(Policy = AuthorizationPolicies.StudentOrAdmin)]
 [Route("api/v1/content")]
-public sealed class ContentController(IContentCatalogService catalog)
+public sealed class ContentController(
+    IContentCatalogService catalog,
+    IContentAttemptService attempts)
     : ApiControllerBase
 {
     [HttpGet("courses")]
@@ -60,6 +62,79 @@ public sealed class ContentController(IContentCatalogService catalog)
             : ContentProblem(result.ErrorCode);
     }
 
+    [HttpPost("lessons/{lessonId:guid}/attempts")]
+    public async Task<IActionResult> StartAttempt(
+        Guid lessonId,
+        CancellationToken cancellationToken)
+    {
+        var userId = CurrentUserId;
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await attempts.StartAttemptAsync(
+            userId.Value,
+            lessonId,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return ContentProblem(result.ErrorCode);
+        }
+
+        var created = result.Value!;
+
+        return CreatedAtAction(
+            nameof(GetLesson),
+            new { lessonId = created.LessonId },
+            created);
+    }
+
+    [HttpPost("attempts/{attemptId:guid}/answers")]
+    public async Task<IActionResult> SubmitAnswer(
+        Guid attemptId,
+        [FromBody] SubmitAnswerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = CurrentUserId;
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await attempts.SubmitAnswerAsync(
+            userId.Value,
+            attemptId,
+            request,
+            cancellationToken);
+
+        return result.Succeeded
+            ? Ok(result.Value)
+            : ContentProblem(result.ErrorCode);
+    }
+
+    [HttpPost("attempts/{attemptId:guid}/complete")]
+    public async Task<IActionResult> CompleteAttempt(
+        Guid attemptId,
+        CancellationToken cancellationToken)
+    {
+        var userId = CurrentUserId;
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await attempts.CompleteAttemptAsync(
+            userId.Value,
+            attemptId,
+            cancellationToken);
+
+        return result.Succeeded
+            ? Ok(result.Value)
+            : ContentProblem(result.ErrorCode);
+    }
+
     private Guid? CurrentUserId =>
         Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
             ? userId
@@ -79,6 +154,30 @@ public sealed class ContentController(IContentCatalogService catalog)
             StatusCodes.Status404NotFound,
             ContentErrorCodes.LessonNotFound,
             "Урок не найден."),
+        ContentErrorCodes.AttemptNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            ContentErrorCodes.AttemptNotFound,
+            "Попытка не найдена."),
+        ContentErrorCodes.ExerciseNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            ContentErrorCodes.ExerciseNotFound,
+            "Упражнение не найдено в уроке попытки."),
+        ContentErrorCodes.AnswerAlreadySubmitted => ApiProblem(
+            StatusCodes.Status409Conflict,
+            ContentErrorCodes.AnswerAlreadySubmitted,
+            "Ответ на это упражнение уже отправлен."),
+        ContentErrorCodes.AttemptAlreadyCompleted => ApiProblem(
+            StatusCodes.Status409Conflict,
+            ContentErrorCodes.AttemptAlreadyCompleted,
+            "Попытка уже завершена."),
+        ContentErrorCodes.InvalidAnswer => ApiProblem(
+            StatusCodes.Status400BadRequest,
+            ContentErrorCodes.InvalidAnswer,
+            "Ответ не соответствует типу упражнения."),
+        ContentErrorCodes.ValidationError => ApiProblem(
+            StatusCodes.Status400BadRequest,
+            ContentErrorCodes.ValidationError,
+            "Один или несколько параметров заполнены неверно."),
         _ => ApiProblem(
             StatusCodes.Status500InternalServerError,
             errorCode ?? ContentErrorCodes.CourseNotFound,
