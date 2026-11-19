@@ -1,5 +1,6 @@
 namespace FourLingo.Application.Content;
 
+#pragma warning disable CA1000 // Result factories are the intended way to build this generic result type.
 public sealed record ContentResult<T>(
     bool Succeeded,
     T? Value,
@@ -10,3 +11,5 @@ public sealed record ContentResult<T>(
 
     public static ContentResult<T> Failure(string errorCode) => new(false, null, errorCode);
 }
+#pragma warning restore CA1000
+

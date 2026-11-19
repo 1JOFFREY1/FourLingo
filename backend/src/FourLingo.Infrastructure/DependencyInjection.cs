@@ -53,6 +53,12 @@ public static class DependencyInjection
         services.AddSingleton(jwtOptions);
         services.AddSingleton(TimeProvider.System);
 
+        var contentOptions = configuration
+            .GetSection(ContentOptions.SectionName)
+            .Get<ContentOptions>() ?? new ContentOptions();
+
+        services.AddSingleton(contentOptions);
+
         services.AddDataProtection();
 
         services
@@ -117,6 +123,7 @@ public static class DependencyInjection
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<IContentCatalogService, ContentCatalogService>();
+        services.AddScoped<IContentAttemptService, ContentAttemptService>();
         services.AddScoped<IEmailSender, LogEmailSender>();
         services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
