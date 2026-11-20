@@ -76,4 +76,31 @@ public class ExerciseComponentTests : BunitContext
         Assert.NotNull(submittedMatches);
         Assert.Equal("1", submittedMatches!["A"]);
     }
+
+    [Fact]
+    public void MatchingExercise_PreservesProgressOnStatusChange()
+    {
+        var exercise = new ExerciseDto
+        {
+            Prompt = "Match items",
+            Pairs = new List<MatchingPair>
+            {
+                new MatchingPair { Left = "A", Right = "1" }
+            }
+        };
+
+        var cut = Render<MatchingExercise>(parameters => parameters
+            .Add(p => p.Exercise, exercise)
+            .Add(p => p.Status, ExerciseStatus.Idle));
+
+        // Act: select pair A → 1
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "A").Click();
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "1").Click();
+
+        // Simulate parent re-render with Status = Submitting
+        cut.Render(p => p.Add(x => x.Status, ExerciseStatus.Submitting));
+
+        // Assert: progress (matched pair with ✓) is preserved
+        Assert.True(cut.FindAll("button").Any(b => b.TextContent.Contains("✓")));
+    }
 }
