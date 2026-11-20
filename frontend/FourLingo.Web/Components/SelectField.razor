@@ -1,0 +1,67 @@
+@namespace FourLingo.Web.Components
+
+<div class="@WrapperClass">
+    <label class="fl-text-field__label" for="@ControlId">@Label</label>
+
+    <select id="@ControlId"
+            @attributes="AdditionalAttributes"
+            class="fl-text-field__control"
+            @bind="Value"
+            @bind:after="NotifyValueChanged"
+            aria-invalid="@AriaInvalid"
+            aria-describedby="@DescribedBy">
+        @foreach (var option in Options)
+        {
+            <option value="@option.Value">@option.Label</option>
+        }
+    </select>
+
+    @if (HasError)
+    {
+        <p id="@MessageId" class="fl-text-field__message fl-text-field__message--error" role="alert">@ErrorText</p>
+    }
+    else if (!string.IsNullOrEmpty(HelperText))
+    {
+        <p id="@MessageId" class="fl-text-field__message fl-text-field__message--help">@HelperText</p>
+    }
+</div>
+
+@code {
+    /// <summary>Текст подписи. Обязателен: без него поле недоступно с клавиатуры и скринридером.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<SelectOption> Options { get; set; } = Array.Empty<SelectOption>();
+
+    /// <summary>Текст подсказки под полем. Игнорируется, когда задан ErrorText.</summary>
+    [Parameter] public string? HelperText { get; set; }
+
+    /// <summary>Текст ошибки. Когда он непустой, поле отображается как невалидное.</summary>
+    [Parameter] public string? ErrorText { get; set; }
+
+    /// <summary>HTML id поля. Генерируется, если не задан, чтобы label и select всегда были связаны.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _generatedId = $"fl-select-{Guid.NewGuid():N}";
+
+    private string ControlId => Id ?? _generatedId;
+
+    private string MessageId => $"{ControlId}-message";
+
+    private bool HasError => !string.IsNullOrEmpty(ErrorText);
+
+    private string AriaInvalid => HasError ? "true" : "false";
+
+    private string? DescribedBy => HasError || !string.IsNullOrEmpty(HelperText) ? MessageId : null;
+
+    private string WrapperClass =>
+        "fl-text-field" + (HasError ? " fl-text-field--invalid" : string.Empty);
+
+    private Task NotifyValueChanged() => ValueChanged.InvokeAsync(Value);
+}
