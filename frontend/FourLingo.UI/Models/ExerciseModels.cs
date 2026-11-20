@@ -11,12 +11,19 @@ public enum ExerciseType
 
 public class ExerciseDto
 {
-    public string Id { get; set; } = string.Empty;
+    public Guid Id { get; set; }
     public ExerciseType Type { get; set; }
     public string Prompt { get; set; } = string.Empty;
     public string? AudioUrl { get; set; }
-    public List<string> Options { get; set; } = new();
-    public List<MatchingPair> MatchingPairs { get; set; } = new();
+    public List<ExerciseOptionDto> Options { get; set; } = new();
+    public List<MatchingPair> Pairs { get; set; } = new();
+    public List<string> Tags { get; set; } = new();
+}
+
+public class ExerciseOptionDto
+{
+    public Guid Id { get; set; }
+    public string Text { get; set; } = string.Empty;
 }
 
 public class MatchingPair
@@ -30,4 +37,11 @@ public enum ExerciseStatus
     Idle,
     Submitting,
     Checked
+}
+
+public class ExerciseAnswer
+{
+    public Guid? OptionId { get; set; }
+    public string? Text { get; set; }
+    public List<MatchingPair>? Pairs { get; set; }
 }

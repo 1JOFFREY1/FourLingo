@@ -2,22 +2,22 @@
 
 <div class="space-y-6" role="group" aria-label="Translation Exercise">
     <div class="space-y-2">
-        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Переведите предложение</span>
-        <div class="text-lg font-medium text-slate-900">@Exercise.Prompt</div>
+        <span class="text-fl-xs font-semibold uppercase tracking-wider text-text-muted">Переведите предложение</span>
+        <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
     </div>
 
     <div>
         <TextField Label="Ваш перевод"
                    Placeholder="Введите перевод на английском..."
                    @bind-Value="UserAnswer"
-                   Disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
+                   IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
     </div>
 
     <div class="flex justify-end">
         <Button Variant="ButtonVariant.Primary"
-                Disabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
-                IsBusy="@(Status == ExerciseStatus.Submitting)"
-                @onclick="Submit">
+                IsDisabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
             Ответить
         </Button>
     </div>

@@ -1,36 +1,25 @@
 @using FourLingo.UI.Models
 
 <div class="space-y-6" role="group" aria-label="Choice Exercise">
-    <div class="text-lg font-medium text-slate-900">@Exercise.Prompt</div>
+    <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
 
     <div class="grid grid-cols-1 gap-3" role="radiogroup" aria-label="Options">
         @foreach (var opt in Exercise.Options)
         {
-            var isSelected = SelectedOption == opt;
-            <button type="button"
-                    role="radio"
-                    aria-checked="@isSelected.ToString().ToLower()"
-                    disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)"
-                    @onclick="() => SelectOption(opt)"
-                    class="w-full text-left p-4 rounded-xl border-2 transition-all font-medium flex items-center justify-between
-                    @(isSelected ? "border-indigo-600 bg-indigo-50/50 text-indigo-900 shadow-sm" : "border-slate-200 bg-white hover:border-slate-300 text-slate-700")
-                    @(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked ? "opacity-75 cursor-not-allowed" : "")">
-                <span>@opt</span>
-                <span class="w-5 h-5 rounded-full border-2 flex items-center justify-center @(isSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300")">
-                    @if (isSelected)
-                    {
-                        <span class="w-2 h-2 rounded-full bg-white"></span>
-                    }
-                </span>
-            </button>
+            var isSelected = SelectedOptionId == opt.Id;
+            <Button Variant="ButtonVariant.Secondary"
+                    IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)"
+                    OnClick="() => SelectOption(opt.Id)">
+                @opt.Text
+            </Button>
         }
     </div>
 
     <div class="flex justify-end">
         <Button Variant="ButtonVariant.Primary"
-                Disabled="@(string.IsNullOrEmpty(SelectedOption) || Status != ExerciseStatus.Idle)"
-                IsBusy="@(Status == ExerciseStatus.Submitting)"
-                @onclick="Submit">
+                IsDisabled="@(SelectedOptionId == null || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
             Ответить
         </Button>
     </div>
@@ -39,21 +28,21 @@
 @code {
     [Parameter] public ExerciseDto Exercise { get; set; } = default!;
     [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
-    [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
+    [Parameter] public EventCallback<Guid> OnSubmitAnswer { get; set; }
 
-    private string? SelectedOption;
+    private Guid? SelectedOptionId;
 
-    private void SelectOption(string opt)
+    private void SelectOption(Guid optionId)
     {
         if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
-        SelectedOption = opt;
+        SelectedOptionId = optionId;
     }
 
     private async Task Submit()
     {
-        if (!string.IsNullOrEmpty(SelectedOption) && Status == ExerciseStatus.Idle)
+        if (SelectedOptionId.HasValue && Status == ExerciseStatus.Idle)
         {
-            await OnSubmitAnswer.InvokeAsync(SelectedOption);
+            await OnSubmitAnswer.InvokeAsync(SelectedOptionId.Value);
         }
     }
 }
