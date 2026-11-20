@@ -38,10 +38,3 @@ public enum ExerciseStatus
     Submitting,
     Checked
 }
-
-public class ExerciseAnswer
-{
-    public Guid? OptionId { get; set; }
-    public string? Text { get; set; }
-    public List<MatchingPair>? Pairs { get; set; }
-}

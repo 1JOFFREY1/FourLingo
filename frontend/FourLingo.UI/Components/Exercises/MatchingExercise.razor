@@ -17,8 +17,7 @@
                 <button type="button"
                         disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isMatched)"
                         @onclick="() => SelectLeft(pair.Left)"
-                        class="w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between
-                        @(isMatched ? "border-border-strong bg-success text-success-strong" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border text-text")">
+                        class="@LeftButtonClass(isMatched, isSelected)">
                     <span>@pair.Left</span>
                     @if (isMatched)
                     {
@@ -34,13 +33,11 @@
             @foreach (var right in ShuffledRight)
             {
                 var isUsed = Matches.Values.Contains(right);
-                var isSelected = SelectedRight == right;
 
                 <button type="button"
                         disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isUsed || string.IsNullOrEmpty(SelectedLeft))"
                         @onclick="() => SelectRight(right)"
-                        class="w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between
-                        @(isUsed ? "border-border bg-canvas text-text-muted opacity-60" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border text-text")">
+                        class="@RightButtonClass(isUsed)">
                     <span>@right</span>
                 </button>
             }
@@ -67,18 +64,17 @@
 
     private List<string> ShuffledRight = new();
     private string? SelectedLeft;
-    private string? SelectedRight;
     private Dictionary<string, string> Matches = new();
+    private Guid? _initializedFor;
 
     protected override void OnParametersSet()
     {
-        if (Exercise?.Pairs != null)
-        {
-            ShuffledRight = Exercise.Pairs.Select(p => p.Right).OrderBy(_ => Guid.NewGuid()).ToList();
-            Matches.Clear();
-            SelectedLeft = null;
-            SelectedRight = null;
-        }
+        if (Exercise is null || _initializedFor == Exercise.Id) return;
+
+        _initializedFor = Exercise.Id;
+        ShuffledRight = Exercise.Pairs.Select(p => p.Right).OrderBy(_ => Guid.NewGuid()).ToList();
+        Matches.Clear();
+        SelectedLeft = null;
     }
 
     private void SelectLeft(string left)
@@ -92,15 +88,19 @@
         if (string.IsNullOrEmpty(SelectedLeft)) return;
         Matches[SelectedLeft] = right;
         SelectedLeft = null;
-        SelectedRight = null;
     }
+
+    private string LeftButtonClass(bool isMatched, bool isSelected) =>
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isMatched ? "border-border-strong bg-success text-success-strong" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border text-text")}";
+
+    private string RightButtonClass(bool isUsed) =>
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isUsed ? "border-border bg-canvas text-text-muted opacity-60" : "border-border bg-surface hover:border-border text-text")}";
 
     private void ResetMatches()
     {
         if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
         Matches.Clear();
         SelectedLeft = null;
-        SelectedRight = null;
     }
 
     private async Task Submit()
