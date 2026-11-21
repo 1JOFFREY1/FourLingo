@@ -101,6 +101,6 @@ public class ExerciseComponentTests : BunitContext
         cut.Render(p => p.Add(x => x.Status, ExerciseStatus.Submitting));
 
         // Assert: progress (matched pair with ✓) is preserved
-        Assert.True(cut.FindAll("button").Any(b => b.TextContent.Contains("✓")));
+        Assert.Contains(cut.FindAll("button"), b => b.TextContent.Contains("✓"));
     }
 }
