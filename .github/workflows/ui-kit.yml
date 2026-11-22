@@ -58,12 +58,17 @@ jobs:
       - name: Run web app tests
         run: dotnet test frontend/FourLingo.Web.Tests/FourLingo.Web.Tests.csproj --configuration Release
 
-      - name: Verify C# formatting
-        run: |
-          dotnet format frontend/FourLingo.UI/FourLingo.UI.csproj --verify-no-changes --no-restore
-          dotnet format frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --verify-no-changes --no-restore
-          dotnet format frontend/FourLingo.Web/FourLingo.Web.csproj --verify-no-changes --no-restore
-          dotnet format frontend/FourLingo.Web.Tests/FourLingo.Web.Tests.csproj --verify-no-changes --no-restore
+      - name: Format UI
+        run: dotnet format frontend/FourLingo.UI/FourLingo.UI.csproj --verify-no-changes --no-restore
+
+      - name: Format UI.Tests
+        run: dotnet format frontend/FourLingo.UI.Tests/FourLingo.UI.Tests.csproj --verify-no-changes --no-restore
+
+      - name: Format Web
+        run: dotnet format frontend/FourLingo.Web/FourLingo.Web.csproj --verify-no-changes --no-restore
+
+      - name: Format Web.Tests
+        run: dotnet format frontend/FourLingo.Web.Tests/FourLingo.Web.Tests.csproj --verify-no-changes --no-restore
 
       - name: Build backend solution
         run: dotnet build backend/FourLingo.slnx --configuration Release
