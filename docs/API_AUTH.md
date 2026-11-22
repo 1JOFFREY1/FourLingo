@@ -280,7 +280,6 @@ Set-Cookie: refresh_token=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0
 | `password` | 8–128 символов, минимум одна буква и одна цифра |
 | `displayName` | 2–50 символов, обрезается по краям |
 | `timeZone` | IANA, например `Europe/Minsk` |
-| `dailyGoalXp` | 10–200, кратно 10 |
 | `level` | 1–5 (A1–C1) |
 | `token` | Непустая строка |
 
