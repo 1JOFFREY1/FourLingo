@@ -2,7 +2,7 @@
 
 Интерактивная веб-платформа для изучения английского языка. FourLingo сочетает академический подход (CEFR, контроль знаний, интервальные повторения) с мотивацией через геймификацию и ИИ-собеседника.
 
-> Статус: M0 — каркас backend готов, frontend в разработке.
+> Статус: Этап 3 в работе — backend контента готов, каталог UI смержен, плеер и E2E в процессе.
 
 ## Чем отличаемся от Duolingo
 
@@ -23,7 +23,7 @@
 | Тесты | xUnit, bUnit, Playwright |
 | Инфраструктура | Docker Compose, GitHub Actions, бесплатные тарифы хостинга |
 
-## Структура репозитория (план)
+## Структура репозитория
 
 ```
 backend/
@@ -36,11 +36,17 @@ backend/
   tests/FourLingo.UnitTests
   tests/FourLingo.IntegrationTests
 frontend/
-  FourLingo.Web/
+  FourLingo.UI/            # UI-kit: компоненты, стили
+  FourLingo.UI.Showcase/   # витрина UI-kit
+  FourLingo.UI.Tests/      # bUnit-тесты компонентов
+  FourLingo.Web/           # Blazor-приложение
     Components/
     Pages/
     Services/
     Layout/
+  FourLingo.Web.Tests/     # тесты приложения
+  scripts/                 # npm-скрипты (Tailwind, contrast)
+  package.json
 docs/
 .github/
 docker-compose.yml
@@ -50,6 +56,11 @@ docker-compose.yml
 
 - [Описание проекта и требования MVP](docs/PROJECT.md)
 - [План команды и 6 этапов](docs/TEAM_PLAN.md)
+- [Тест-стратегия](docs/TEST_STRATEGY.md)
+- [Контракт API аутентификации](docs/API_AUTH.md)
+- [Контракт API учебного контента](docs/API_CONTENT.md)
+- [Контракт API прогресса и геймификации (черновик)](docs/API_PROGRESS.md)
+- [Тест-кейсы и матрица прав этапа 2](docs/AUTH_TEST_CASES.md)
 - [Гайд по Git и командной работе](docs/GIT_GUIDE.md)
 
 ## Команда
@@ -94,4 +105,8 @@ API будет доступен на `http://localhost:8080`, база — в vo
 
 ### Frontend
 
-Blazor-проект появится после этапа 1 (зона Анны Х. и Анастасии).
+```powershell
+dotnet run --project frontend/FourLingo.Web
+npm install
+npm run build:css
+```
