@@ -1,6 +1,8 @@
 using System.Text.Json;
 using FourLingo.Application.Content;
+using FourLingo.Application.Progress;
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +11,8 @@ namespace FourLingo.Infrastructure.Content;
 public sealed class ContentAttemptService(
     AppDbContext dbContext,
     TimeProvider timeProvider,
-    ContentOptions options)
+    ContentOptions options,
+    IProgressAccrualService progressAccrual)
     : IContentAttemptService
 {
     public async Task<ContentResult<StartAttemptResponse>> StartAttemptAsync(
@@ -247,6 +250,36 @@ public sealed class ContentAttemptService(
 
         var completedAt = timeProvider.GetUtcNow();
 
+        // §3.1: XP is accrued in the same transaction as the completion. The
+        // conditional UPDATE below is executed immediately, so without a
+        // transaction a failed accrual could not roll "the attempt is finished"
+        // back, leaving a completed attempt without XP.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken);
+
+        // §3.3: a repeat of an already passed lesson pays half. Resolved before
+        // the write, so XpEarned and the XP event use the same value.
+        // Known race: two parallel first attempts of the same lesson both see
+        // "no repeat" and both pay in full. The unique index only protects the
+        // same SourceId, so this is accepted on purpose.
+        var isRepeat = await dbContext.LessonAttempts
+            .AsNoTracking()
+            .AnyAsync(
+                item =>
+                    item.UserId == userId &&
+                    item.LessonId == attempt.LessonId &&
+                    item.Id != attemptId &&
+                    item.CompletedAtUtc != null &&
+                    item.Passed == true,
+                cancellationToken);
+
+        var xp = XpCalculator.Calculate(
+            exerciseCount,
+            correctCount,
+            score,
+            passed,
+            isRepeat);
+
         // The early check above is only a fast path (see SubmitAnswerAsync):
         // the conditional UPDATE below is what actually guarantees that exactly
         // one of two parallel completions wins.
@@ -260,14 +293,59 @@ public sealed class ContentAttemptService(
                     .SetProperty(item => item.CompletedAtUtc, completedAt)
                     .SetProperty(item => item.CorrectCount, correctCount)
                     .SetProperty(item => item.Score, score)
-                    .SetProperty(item => item.Passed, passed),
+                    .SetProperty(item => item.Passed, passed)
+                    .SetProperty(item => item.XpEarned, xp),
                 cancellationToken);
 
         if (updatedRows == 0)
         {
+            await transaction.RollbackAsync(cancellationToken);
+
             return ContentResult<CompleteAttemptResponse>.Failure(
                 ContentErrorCodes.AttemptAlreadyCompleted);
         }
+
+        var accrual = await progressAccrual.AccrueForCompletedAttemptAsync(
+            new ProgressAccrualRequest(
+                userId,
+                attemptId,
+                attempt.LessonId,
+                exerciseCount,
+                correctCount,
+                score,
+                passed,
+                completedAt,
+                // Null means "resolve from the profile": the streak service is
+                // the single place that reads AppUser.TimeZoneId.
+                TimeZoneId: null,
+                isRepeat),
+            cancellationToken);
+
+        // §3.4: XpEarned is a denormalized copy of the attempt's events. A
+        // unique-index collision means an event already exists for this attempt,
+        // so the copy is realigned with the stored amount instead of claiming XP
+        // that no event backs.
+        if (accrual.XpAwarded != xp)
+        {
+            var storedAmount = await dbContext.XpEvents
+                .AsNoTracking()
+                .Where(item =>
+                    item.UserId == userId &&
+                    item.Source == XpEvent.LessonAttemptSource &&
+                    item.SourceId == attemptId)
+                .Select(item => (int?)item.Amount)
+                .SingleOrDefaultAsync(cancellationToken) ?? 0;
+
+            await dbContext.LessonAttempts
+                .Where(item => item.Id == attemptId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        item => item.XpEarned,
+                        storedAmount),
+                    cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         var results = exerciseAttempts
             .Select(item => new ExerciseResultResponse(
