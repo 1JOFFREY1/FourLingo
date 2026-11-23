@@ -86,6 +86,15 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
     db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+}
+
+// Seeding is independent of migrations: a deployment may apply migrations
+// separately and still rely on startup seeding for roles and demo content.
+// Both seeders are idempotent, so repeated starts are safe.
+if (app.Configuration.GetValue<bool>("Database:SeedOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await RoleSeeder.SeedAsync(scope.ServiceProvider);
     await ContentSeeder.SeedAsync(db);
 }
