@@ -75,7 +75,6 @@ export async function createConfirmedStudent(request: APIRequestContext): Promis
   return user;
 }
 
-
 export async function loginViaApi(page: Page, email: string, password: string): Promise<void> {
   const res = await page.request.post(`${API_BASE}/auth/login`, {
     data: { email, password },
@@ -105,7 +104,6 @@ export const test = base.extend<AuthFixtures>({
   studentPage: async ({ page, studentUser }, use) => {
     await loginViaApi(page, studentUser.email, studentUser.password);
     await page.goto('/courses');
-   
     await expect(page.locator('h1')).toContainText('Курсы', { timeout: 15000 });
     await use(page);
   },
