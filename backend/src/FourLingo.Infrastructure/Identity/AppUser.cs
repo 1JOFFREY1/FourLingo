@@ -8,7 +8,7 @@ public sealed class AppUser : IdentityUser<Guid>
 
     public string? TimeZoneId { get; set; }
 
-    public int DailyGoalXp { get; set; } = 20;
+    public int DailyGoalXp { get; set; } = 50;
 
     public int Level { get; set; } = 1;
 

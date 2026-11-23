@@ -39,7 +39,8 @@ public sealed class UsersEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal(email, profile.Email);
         Assert.Equal("Анна", profile.DisplayName);
         Assert.Contains("Student", profile.Roles);
-        Assert.Equal(20, profile.DailyGoalXp);
+        // Default from AppUser.DailyGoalXp (docs/API_PROGRESS.md §6).
+        Assert.Equal(50, profile.DailyGoalXp);
         Assert.Equal(1, profile.Level);
         Assert.True(profile.EmailConfirmed);
     }
