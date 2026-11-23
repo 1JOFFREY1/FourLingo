@@ -1,0 +1,44 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+
+@* Каталог достижений с флагами выдачи. docs/API_PROGRESS.md §7, §9.6.
+   Значок-медальон окрашивается состоянием через CSS, без внешних иконок и библиотек. *@
+<ul class="fl-achievements">
+    @foreach (var achievement in Achievements)
+    {
+        <li class="fl-achievement @(achievement.Earned ? "fl-achievement--earned" : "fl-achievement--locked")">
+            <span class="fl-achievement__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="5" />
+                    <path d="M8.5 12.5 7 21l5-2.5L17 21l-1.5-8.5" />
+                </svg>
+            </span>
+            <span class="fl-achievement__body">
+                <span class="fl-achievement__title">@achievement.Title</span>
+                <span class="fl-achievement__description">@achievement.Description</span>
+                @if (achievement.Earned)
+                {
+                    <span class="fl-achievement__date">
+                        Получено @FormatDate(achievement.EarnedAt)
+                    </span>
+                }
+                else
+                {
+                    <span class="fl-achievement__date">Ещё не получено</span>
+                }
+            </span>
+            <Badge Variant="@(achievement.Earned ? BadgeVariant.Success : BadgeVariant.Neutral)"
+                   Size="ControlSize.Small">
+                @(achievement.Earned ? "Получено" : "В процессе")
+            </Badge>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AchievementItem> Achievements { get; set; } = [];
+
+    private static string FormatDate(DateTimeOffset? earnedAt) =>
+        earnedAt?.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.CurrentCulture) ?? string.Empty;
+}
