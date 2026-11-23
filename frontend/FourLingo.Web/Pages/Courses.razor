@@ -1,9 +1,95 @@
 @page "/courses"
+@attribute [Authorize]
+@inject IApiClient Api
 
-<PageTitle>Уроки — FourLingo</PageTitle>
+<PageTitle>Курсы — FourLingo</PageTitle>
 
-<h1>Уроки</h1>
-<div class="mt-fl-6">
-    <StubNotice Stage="ProjectStage.Lessons" Title="Карта курса и уроки"
-                Description="Модули, уроки и плеер появятся на этапе 3." />
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <h1>Курсы</h1>
+        <p class="mt-fl-2 text-text-muted">Выберите курс и продолжайте с того места, где остановились.</p>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем каталог…" />
+                <span>Загружаем каталог…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить каталог" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _courses.Length == 0:
+            <EmptyState Title="Каталог пока пуст"
+                        Description="Как только появится опубликованный курс, он отобразится здесь." />
+            break;
+
+        case LoadStatus.Success:
+            <ul class="grid gap-fl-4 md:grid-cols-2">
+                @foreach (var course in _courses)
+                {
+                    <li>
+                        <Card Eyebrow="@CefrLevel.Code(course.Level)" Title="@course.Title">
+                            <ChildContent>
+                                <p class="text-sm text-text-muted">@course.Description</p>
+                                <div class="mt-fl-4">
+                                    <ProgressBar Label="@($"Прогресс курса {course.Title}")"
+                                                 Value="course.ProgressPercent"
+                                                 ShowValue="true" />
+                                </div>
+                                <p class="mt-fl-2 text-sm text-text-muted">
+                                    @RussianPlural.Format(course.LessonCount, "урок", "урока", "уроков"),
+                                    пройдено @course.CompletedLessonCount ·
+                                    @RussianPlural.Format(course.ModuleCount, "модуль", "модуля", "модулей")
+                                </p>
+                            </ChildContent>
+                            <Footer>
+                                <NavLink href="@($"courses/{course.Id}")"
+                                         class="font-semibold text-brand-600 hover:text-brand-700">
+                                    Открыть курс
+                                </NavLink>
+                            </Footer>
+                        </Card>
+                    </li>
+                }
+            </ul>
+            break;
+    }
 </div>
+
+@code {
+    private CourseSummary[] _courses = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        try
+        {
+            _courses = await Api.GetJsonAsync<CourseSummary[]>("api/v1/content/courses") ?? [];
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+}

@@ -1,0 +1,154 @@
+@page "/courses/{CourseId:guid}"
+@attribute [Authorize]
+@inject IApiClient Api
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="/courses" class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← Все курсы
+        </NavLink>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем курс…" />
+                <span>Загружаем курс…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error when _isCourseMissing:
+            <EmptyState Title="Курс недоступен"
+                        Description="Курс не найден или снят с публикации.">
+                <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">
+                    Вернуться в каталог
+                </NavLink>
+            </EmptyState>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить курс" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _course is not null:
+            <div class="flex flex-col gap-fl-3">
+                <div class="flex flex-wrap items-center gap-fl-3">
+                    <Badge Variant="BadgeVariant.Brand">@CefrLevel.Code(_course.Level)</Badge>
+                    <h1 class="m-0">@_course.Title</h1>
+                </div>
+                <p class="text-text-muted">@_course.Description</p>
+                <div class="max-w-md">
+                    <ProgressBar Label="@($"Прогресс курса {_course.Title}")"
+                                 Value="_course.ProgressPercent"
+                                 ShowValue="true" />
+                </div>
+            </div>
+
+            @if (_course.Modules.Count == 0)
+            {
+                <EmptyState Title="В курсе пока нет уроков"
+                            Description="Материалы появятся, когда преподаватель добавит модули." />
+            }
+            else
+            {
+                <ol class="flex flex-col gap-fl-4">
+                    @foreach (var module in _course.Modules)
+                    {
+                        <li>
+                            <Card Eyebrow="@($"Модуль {module.Order}")" Title="@module.Title">
+                                @if (!string.IsNullOrWhiteSpace(module.Description))
+                                {
+                                    <p class="text-sm text-text-muted">@module.Description</p>
+                                }
+                                <div class="mt-fl-3">
+                                    <ProgressBar Label="@($"Прогресс модуля {module.Title}")"
+                                                 Value="module.ProgressPercent"
+                                                 ShowValue="true"
+                                                 Size="ControlSize.Small" />
+                                </div>
+                                @if (module.Lessons.Count == 0)
+                                {
+                                    <p class="mt-fl-3 text-sm text-text-muted">В модуле пока нет уроков.</p>
+                                }
+                                else
+                                {
+                                    <ul class="mt-fl-4 flex flex-col gap-fl-3">
+                                        @foreach (var lesson in module.Lessons)
+                                        {
+                                            <li class="flex flex-wrap items-center justify-between gap-fl-2">
+                                                <div class="min-w-0">
+                                                    <p class="font-semibold">@($"{lesson.Order}. {lesson.Title}")</p>
+                                                    <p class="text-sm text-text-muted">
+                                                        @RussianPlural.Format(lesson.ExerciseCount, "упражнение", "упражнения", "упражнений")
+                                                    </p>
+                                                </div>
+                                                <div class="flex flex-wrap items-center gap-fl-2">
+                                                    @if (lesson.Completed)
+                                                    {
+                                                        <Badge Variant="BadgeVariant.Success" HasDot="true">Пройден</Badge>
+                                                        @if (lesson.BestScore is { } bestScore)
+                                                        {
+                                                            <Badge Variant="BadgeVariant.Neutral">Лучший: @bestScore%</Badge>
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        <Badge Variant="BadgeVariant.Neutral">Не пройден</Badge>
+                                                    }
+                                                </div>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </Card>
+                        </li>
+                    }
+                </ol>
+            }
+            break;
+    }
+</div>
+
+@code {
+    [Parameter] public Guid CourseId { get; set; }
+
+    private CourseDetail? _course;
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+    private bool _isCourseMissing;
+
+    private string PageTitleText => _course is null ? "Курс — FourLingo" : $"{_course.Title} — FourLingo";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+        _isCourseMissing = false;
+
+        try
+        {
+            _course = await Api.GetJsonAsync<CourseDetail>($"api/v1/content/courses/{CourseId}");
+            _status = _course is null ? LoadStatus.Error : LoadStatus.Success;
+            _error = _course is null ? "Сервер вернул пустой ответ. Попробуйте ещё раз." : null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _isCourseMissing = ex.Code is "course_not_found" or "course_not_published";
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+}
