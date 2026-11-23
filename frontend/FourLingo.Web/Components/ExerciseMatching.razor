@@ -1,0 +1,133 @@
+@namespace FourLingo.Web.Components
+@using FourLingo.Web.Services.Content
+
+<div class="fl-exercise fl-exercise--matching">
+    <p class="fl-exercise__prompt">@Exercise.Prompt</p>
+
+    <div class="grid gap-fl-3 md:grid-cols-2">
+        <div>
+            <p class="text-sm font-semibold text-text-muted mb-fl-2">Слева</p>
+            <ul class="fl-list fl-list--pairs fl-list--left" role="list">
+                @for (int i = 0; i < Exercise.Pairs.Count; i++)
+                {
+                    var pair = Exercise.Pairs[i];
+                    <li key="@pair.Left" class="fl-pair-item fl-pair-item--left">
+                        <span class="fl-pair-item__label">@pair.Left</span>
+                        <span class="fl-pair-item__arrow">→</span>
+                        <select class="fl-match-select"
+                                @bind="_selections[pair.Left]"
+                                disabled="@IsAnswered || IsSubmitting"
+                                aria-label="Сопоставить @pair.Left">
+                            <option value="">—</option>
+                            @foreach (var right in Exercise.Pairs.Select(p => p.Right).Distinct())
+                            {
+                                <option value="@right">@right</option>
+                            }
+                        </select>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div>
+            <p class="text-sm font-semibold text-text-muted mb-fl-2">Справа</p>
+            <ul class="fl-list fl-list--pairs fl-list--right" role="list">
+                @foreach (var right in Exercise.Pairs.Select(p => p.Right).Distinct())
+                {
+                    <li class="fl-pair-item fl-pair-item--right">
+                        <span class="fl-pair-item__label">@right</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+
+    @if (!IsAnswered && !string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="AlertVariant.Danger" Message="@_error" />
+    }
+
+    @{ var allMatched = Exercise.Pairs.All(p => _selections.TryGetValue(p.Left, out var sel) && sel == p.Right); }
+
+    @if (IsAnswered)
+    {
+        <div class="mt-fl-3 fl-feedback fl-feedback--@(IsCorrect ? "correct" : "wrong")">
+            <span class="fl-feedback__icon" aria-hidden="true">@(IsCorrect ? "✔" : "✘")</span>
+            <span class="fl-feedback__text">
+                @(IsCorrect ? "Верно!" : "Неправильно.")
+            </span>
+        </div>
+        <button type="button" class="fl-button fl-button--secondary fl-button--block mt-fl-3"
+                disabled="@IsSubmitting" @onclick="OnNext">
+            Следующее
+        </button>
+    }
+    else if (!IsSubmitting)
+    {
+        <button type="button" class="fl-button fl-button--primary fl-button--block mt-fl-3"
+                disabled="@(!allMatched)" @onclick="SubmitAsync">
+            Ответить
+        </button>
+    }
+    else
+    {
+        <button type="button" class="fl-button fl-button--primary fl-button--block mt-fl-3" disabled>
+            <Spinner Size="ControlSize.Small" />
+            Проверяем…
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Exercise Exercise { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid AttemptId { get; set; }
+    [Parameter, EditorRequired]
+    public Func<Dictionary<string, object?>, Task<(bool IsCorrect, string? Error)>> SubmitAnswer { get; set; } = default!;
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    private readonly Dictionary<string, string> _selections = new();
+    private bool IsAnswered { get; set; }
+    private bool IsCorrect { get; set; }
+    private bool IsSubmitting { get; set; }
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        foreach (var pair in Exercise.Pairs)
+        {
+            _selections[pair.Left] = string.Empty;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsSubmitting) return;
+
+        var pairs = Exercise.Pairs
+            .Select(p => new { left = p.Left, right = _selections.TryGetValue(p.Left, out var r) ? r : null })
+            .Where(x => !string.IsNullOrEmpty(x.right))
+            .Select(x => new { left = x.left!, right = x.right! })
+            .ToList();
+
+        if (pairs.Count == 0) return;
+
+        IsSubmitting = true;
+        _error = null;
+
+        try
+        {
+            var answer = new Dictionary<string, object?> { ["pairs"] = pairs };
+            var (isCorrect, error) = await SubmitAnswer(answer);
+            IsCorrect = isCorrect;
+            IsAnswered = true;
+            _error = error;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}

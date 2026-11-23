@@ -1,0 +1,92 @@
+@namespace FourLingo.Web.Components
+@using FourLingo.Web.Services.Content
+
+<div class="fl-exercise fl-exercise--choice">
+    <p class="fl-exercise__prompt">@Exercise.Prompt</p>
+
+    <div class="fl-exercise__options grid gap-fl-2 md:grid-cols-2">
+        @foreach (var option in Exercise.Options)
+        {
+            <button type="button"
+                    class="fl-choice fl-choice--@(_selectedOptionId == option.Id ? "selected" : "")"
+                    disabled="@IsAnswered || IsSubmitting"
+                    @onclick="() => SelectOption(option.Id)">
+                @option.Text
+            </button>
+        }
+    </div>
+
+    @if (!IsAnswered && !string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="AlertVariant.Danger" Message="@_error" />
+    }
+
+    @if (IsAnswered)
+    {
+        <div class="mt-fl-3 fl-feedback fl-feedback--@(IsCorrect ? "correct" : "wrong")">
+            <span class="fl-feedback__icon" aria-hidden="true">@(IsCorrect ? "✔" : "✘")</span>
+            <span class="fl-feedback__text">
+                @(IsCorrect ? "Верно!" : "Неправильно.")
+            </span>
+        </div>
+        <button type="button" class="fl-button fl-button--secondary fl-button--block mt-fl-3"
+                disabled="@IsSubmitting" @onclick="OnNext">
+            Следующее
+        </button>
+    }
+    else if (!IsSubmitting)
+    {
+        <button type="button" class="fl-button fl-button--primary fl-button--block mt-fl-3"
+                disabled="@(_selectedOptionId is null)" @onclick="SubmitAsync">
+            Ответить
+        </button>
+    }
+    else
+    {
+        <button type="button" class="fl-button fl-button--primary fl-button--block mt-fl-3" disabled>
+            <Spinner Size="ControlSize.Small" />
+            Проверяем…
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Exercise Exercise { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid AttemptId { get; set; }
+    [Parameter, EditorRequired]
+    public Func<Dictionary<string, object?>, Task<(bool IsCorrect, string? Error)>> SubmitAnswer { get; set; } = default!;
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    private Guid? _selectedOptionId;
+    private bool IsAnswered { get; set; }
+    private bool IsCorrect { get; set; }
+    private bool IsSubmitting { get; set; }
+    private string? _error;
+
+    private void SelectOption(Guid optionId) => _selectedOptionId = optionId;
+
+    private async Task SubmitAsync()
+    {
+        if (_selectedOptionId is null || IsSubmitting) return;
+
+        IsSubmitting = true;
+        _error = null;
+
+        try
+        {
+            var answer = new Dictionary<string, object?> { ["optionId"] = _selectedOptionId.Value };
+            var (isCorrect, error) = await SubmitAnswer(answer);
+            IsCorrect = isCorrect;
+            IsAnswered = true;
+            _error = error;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}

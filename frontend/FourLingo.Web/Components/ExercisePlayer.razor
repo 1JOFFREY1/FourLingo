@@ -1,0 +1,35 @@
+@namespace FourLingo.Web.Components
+@using FourLingo.Web.Services.Content
+
+<div class="fl-exercise">
+    @switch (ExerciseItem?.Type)
+    {
+        case "choice":
+            <ExerciseChoice Exercise="ExerciseItem" AttemptId="AttemptId"
+                            SubmitAnswer="SubmitAnswer" OnNext="OnNext" />
+            break;
+        case "translation":
+            <ExerciseTranslation Exercise="ExerciseItem" AttemptId="AttemptId"
+                                 SubmitAnswer="SubmitAnswer" OnNext="OnNext" />
+            break;
+        case "matching":
+            <ExerciseMatching Exercise="ExerciseItem" AttemptId="AttemptId"
+                              SubmitAnswer="SubmitAnswer" OnNext="OnNext" />
+            break;
+        case "fill_blank":
+            <ExerciseFillBlank Exercise="ExerciseItem" AttemptId="AttemptId"
+                               SubmitAnswer="SubmitAnswer" OnNext="OnNext" />
+            break;
+        default:
+            <div class="fl-exercise__unknown">Тип упражнения не поддерживается: @ExerciseItem?.Type</div>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Exercise ExerciseItem { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid AttemptId { get; set; }
+    [Parameter, EditorRequired]
+    public Func<Dictionary<string, object?>, Task<(bool IsCorrect, string? Error)>> SubmitAnswer { get; set; } = default!;
+    [Parameter] public EventCallback OnNext { get; set; }
+}

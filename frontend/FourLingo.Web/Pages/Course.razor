@@ -81,28 +81,31 @@
                                     <ul class="mt-fl-4 flex flex-col gap-fl-3">
                                         @foreach (var lesson in module.Lessons)
                                         {
-                                            <li class="flex flex-wrap items-center justify-between gap-fl-2">
-                                                <div class="min-w-0">
-                                                    <p class="font-semibold">@($"{lesson.Order}. {lesson.Title}")</p>
-                                                    <p class="text-sm text-text-muted">
-                                                        @RussianPlural.Format(lesson.ExerciseCount, "упражнение", "упражнения", "упражнений")
-                                                    </p>
-                                                </div>
-                                                <div class="flex flex-wrap items-center gap-fl-2">
-                                                    @if (lesson.Completed)
+                                    <li class="flex flex-col gap-fl-3">
+                                        <NavLink href="@($"lessons/{lesson.Id}")"
+                                                 class="flex flex-col gap-fl-3">
+                                            <div class="min-w-0">
+                                                <p class="font-semibold">@($"{lesson.Order}. {lesson.Title}")</p>
+                                                <p class="text-sm text-text-muted">
+                                                    @RussianPlural.Format(lesson.ExerciseCount, "упражнение", "упражнения", "упражнений")
+                                                </p>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-fl-2">
+                                                @if (lesson.Completed)
+                                                {
+                                                    <Badge Variant="BadgeVariant.Success" HasDot="true">Пройден</Badge>
+                                                    @if (lesson.BestScore is { } bestScore)
                                                     {
-                                                        <Badge Variant="BadgeVariant.Success" HasDot="true">Пройден</Badge>
-                                                        @if (lesson.BestScore is { } bestScore)
-                                                        {
-                                                            <Badge Variant="BadgeVariant.Neutral">Лучший: @bestScore%</Badge>
-                                                        }
+                                                        <Badge Variant="BadgeVariant.Neutral">Лучший: @bestScore%</Badge>
                                                     }
-                                                    else
-                                                    {
-                                                        <Badge Variant="BadgeVariant.Neutral">Не пройден</Badge>
-                                                    }
-                                                </div>
-                                            </li>
+                                                }
+                                                else
+                                                {
+                                                    <Badge Variant="BadgeVariant.Neutral">Не пройден</Badge>
+                                                }
+                                            </div>
+                                        </NavLink>
+                                    </li>
                                         }
                                     </ul>
                                 }

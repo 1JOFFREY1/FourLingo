@@ -1,0 +1,176 @@
+@page "/lessons/{LessonId:guid}"
+@attribute [Authorize]
+@inject IApiClient Api
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="@(_lesson is null ? "/courses" : $"/courses/{_lesson.CourseId}")"
+                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← К курсу
+        </NavLink>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем урок…" />
+                <span>Загружаем урок…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить урок" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _lesson is not null && _attemptId is not null:
+            <div class="flex flex-col gap-fl-4">
+                <div class="flex flex-wrap items-center justify-between gap-fl-3">
+                    <div>
+                        <h1 class="m-0 text-2xl font-bold">@_lesson.Title</h1>
+                    </div>
+                    <ProgressBar Label="Прогресс урока"
+                                 Value="@_progressPercent"
+                                 ShowValue="true" />
+                </div>
+
+                <div class="bg-surface p-fl-4 rounded-fl-lg border border-border">
+                    <div class="fl-theory whitespace-pre-line text-text">@_lesson.Theory</div>
+                </div>
+
+                @if (_currentIndex < _lesson.Exercises.Count)
+                {
+                    <ExercisePlayer ExerciseItem="_lesson.Exercises[_currentIndex]"
+                              AttemptId="_attemptId.Value"
+                              SubmitAnswer="SubmitAnswerAsync"
+                              OnNext="NextExercise" />
+                }
+                else
+                {
+                    <div class="flex flex-col items-center gap-fl-3">
+                        <Alert Variant="AlertVariant.Success" Title="Урок завершён"
+                               Message="@($"Правильных ответов: {_correctCount} из {_lesson.ExerciseCount}")" />
+                        <Button Variant="ButtonVariant.Primary" OnClick="CompleteAttemptAsync">Завершить урок</Button>
+                    </div>
+                }
+            </div>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter] public Guid LessonId { get; set; }
+
+    private LessonDetail? _lesson;
+    private Guid? _attemptId;
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+    private int _currentIndex;
+    private int _correctCount;
+    private int _progressPercent;
+
+    private string PageTitleText => _lesson is null ? "Урок — FourLingo" : $"{_lesson.Title} — FourLingo";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        try
+        {
+            _lesson = await Api.GetJsonAsync<LessonDetail>($"api/v1/content/lessons/{LessonId}");
+            if (_lesson is null)
+            {
+                _status = LoadStatus.Error;
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            var started = await Api.PostJsonAsync<object, StartAttemptResponse>(
+                $"api/v1/content/lessons/{LessonId}/attempts", null!);
+            if (started is null)
+            {
+                _status = LoadStatus.Error;
+                _error = "Не удалось начать попытку. Попробуйте ещё раз.";
+                return;
+            }
+
+            _attemptId = started.AttemptId;
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private async Task<(bool IsCorrect, string? Error)> SubmitAnswerAsync(Dictionary<string, object?> answer)
+    {
+        if (_lesson is null || _attemptId is null) return (false, null);
+
+        var exercise = _lesson.Exercises[_currentIndex];
+        var request = new SubmitAnswerRequest { ExerciseId = exercise.Id, Answer = new Answer { Data = answer } };
+
+        try
+        {
+            var result = await Api.PostJsonAsync<SubmitAnswerRequest, SubmitAnswerResponse>(
+                $"api/v1/content/attempts/{_attemptId.Value}/answers", request);
+
+            if (result is not null)
+            {
+                if (result.IsCorrect) _correctCount++;
+                _progressPercent = (int)(result.AnsweredCount * 100.0 / result.ExerciseCount);
+                return (result.IsCorrect, null);
+            }
+
+            return (false, "Сервер вернул пустой ответ.");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+            return (false, ex.Message);
+        }
+    }
+
+    private async Task NextExercise()
+    {
+        _error = null;
+        _currentIndex++;
+    }
+
+    private async Task CompleteAttemptAsync()
+    {
+        if (_attemptId is null) return;
+
+        try
+        {
+            var result = await Api.PostJsonAsync<object, CompleteAttemptResponse>(
+                $"api/v1/content/attempts/{_attemptId.Value}/complete", null!);
+
+            if (result is not null)
+            {
+                _status = LoadStatus.Success;
+                // Keep showing the completion UI; results are already reflected via _correctCount.
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+    }
+}
