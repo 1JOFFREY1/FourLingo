@@ -3,12 +3,14 @@
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i ./tailwind.css -o ./FourLingo.UI/wwwroot/tailwind.css --minify",
-    "test:contrast": "node ./scripts/check-contrast.mjs"
+    "test:contrast": "node ./scripts/check-contrast.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tailwindcss/cli": "4.3.5",
     "@types/node": "^26.6.6",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "typescript": "^7.0.2"
   }
 }
