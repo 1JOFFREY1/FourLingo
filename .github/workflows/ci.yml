@@ -29,6 +29,10 @@ jobs:
 
   e2e-tests:
     runs-on: ubuntu-latest
+    env:
+      # Throwaway key for the API started by Playwright's webServer; the real
+      # development key lives in user-secrets (docs/GIT_GUIDE.md, §2.5).
+      Jwt__SigningKey: "fourlingo-ci-e2e-signing-key-32-bytes-minimum"
 
     steps:
       - uses: actions/checkout@v4

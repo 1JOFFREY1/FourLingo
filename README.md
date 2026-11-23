@@ -80,8 +80,11 @@ docker-compose.yml
 
 ```powershell
 dotnet restore backend/FourLingo.slnx
+dotnet user-secrets set "Jwt:SigningKey" "<ключ минимум 32 байта>" --project backend/src/FourLingo.Api
 dotnet run --project backend/src/FourLingo.Api
 ```
+
+Ключ JWT не хранится в репозитории — инструкция в [docs/GIT_GUIDE.md](docs/GIT_GUIDE.md), раздел 2.5.
 
 - API: `http://localhost:5182`
 - Swagger: `http://localhost:5182/swagger`
