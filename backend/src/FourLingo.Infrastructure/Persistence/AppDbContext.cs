@@ -1,4 +1,5 @@
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Progress;
 using FourLingo.Domain.Users;
 using FourLingo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -29,6 +30,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<LessonAttempt> LessonAttempts => Set<LessonAttempt>();
 
     public DbSet<ExerciseAttempt> ExerciseAttempts => Set<ExerciseAttempt>();
+
+    public DbSet<XpEvent> XpEvents => Set<XpEvent>();
+
+    public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
+
+    public DbSet<Streak> Streaks => Set<Streak>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
