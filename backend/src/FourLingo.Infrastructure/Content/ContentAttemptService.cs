@@ -162,14 +162,49 @@ public sealed class ContentAttemptService(
             exercise.CorrectOptionIds,
             exercise.AnswerKeyJson);
 
-        exerciseAttempt.AnswerJson = SerializeAnswer(normalized);
-        exerciseAttempt.IsCorrect = isCorrect;
-        exerciseAttempt.AnsweredAtUtc = timeProvider.GetUtcNow();
+        // The early check above is only a fast path: two parallel requests can
+        // both pass it. The decision is therefore made by the write itself, as a
+        // single conditional UPDATE. A unique index cannot help here, because
+        // both requests update the same row; only "was the row still unanswered
+        // when we wrote it" can tell the winner from the loser.
+        // The attempt flag is part of the condition as well, so an answer never
+        // lands in an attempt that was completed in the meantime.
+        var answeredAt = timeProvider.GetUtcNow();
+        var answerJson = SerializeAnswer(normalized);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        var updatedRows = await dbContext.ExerciseAttempts
+            .Where(item =>
+                item.Id == exerciseAttempt.Id &&
+                item.IsCorrect == null &&
+                !dbContext.LessonAttempts.Any(lessonAttempt =>
+                    lessonAttempt.Id == attemptId &&
+                    lessonAttempt.CompletedAtUtc != null))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(item => item.AnswerJson, answerJson)
+                    .SetProperty(item => item.IsCorrect, isCorrect)
+                    .SetProperty(item => item.AnsweredAtUtc, answeredAt),
+                cancellationToken);
+
+        if (updatedRows == 0)
+        {
+            // Re-read only the flag needed to pick the right conflict code.
+            var attemptCompleted = await dbContext.LessonAttempts
+                .AsNoTracking()
+                .Where(item => item.Id == attemptId)
+                .Select(item => item.CompletedAtUtc != null)
+                .SingleAsync(cancellationToken);
+
+            return ContentResult<SubmitAnswerResponse>.Failure(
+                attemptCompleted
+                    ? ContentErrorCodes.AttemptAlreadyCompleted
+                    : ContentErrorCodes.AnswerAlreadySubmitted);
+        }
 
         var exerciseCount = attempt.ExerciseAttempts.Count;
-        var answeredCount = attempt.ExerciseAttempts.Count(item => item.IsCorrect is not null);
+        // ExecuteUpdate bypasses the change tracker, so the answer written above
+        // is not reflected in the loaded graph and is counted explicitly.
+        var answeredCount = attempt.ExerciseAttempts.Count(item => item.IsCorrect is not null) + 1;
 
         return ContentResult<SubmitAnswerResponse>.Success(
             new SubmitAnswerResponse(
@@ -211,12 +246,28 @@ public sealed class ContentAttemptService(
             options.PassingScore);
 
         var completedAt = timeProvider.GetUtcNow();
-        attempt.CompletedAtUtc = completedAt;
-        attempt.CorrectCount = correctCount;
-        attempt.Score = score;
-        attempt.Passed = passed;
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        // The early check above is only a fast path (see SubmitAnswerAsync):
+        // the conditional UPDATE below is what actually guarantees that exactly
+        // one of two parallel completions wins.
+        var updatedRows = await dbContext.LessonAttempts
+            .Where(item =>
+                item.Id == attemptId &&
+                item.UserId == userId &&
+                item.CompletedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(item => item.CompletedAtUtc, completedAt)
+                    .SetProperty(item => item.CorrectCount, correctCount)
+                    .SetProperty(item => item.Score, score)
+                    .SetProperty(item => item.Passed, passed),
+                cancellationToken);
+
+        if (updatedRows == 0)
+        {
+            return ContentResult<CompleteAttemptResponse>.Failure(
+                ContentErrorCodes.AttemptAlreadyCompleted);
+        }
 
         var results = exerciseAttempts
             .Select(item => new ExerciseResultResponse(
@@ -233,7 +284,7 @@ public sealed class ContentAttemptService(
                 correctCount,
                 exerciseCount,
                 score,
-                attempt.Passed.Value,
+                passed,
                 results));
     }
 

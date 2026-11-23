@@ -10,6 +10,7 @@ using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
 using FourLingo.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FourLingo.IntegrationTests.Content;
@@ -511,6 +512,91 @@ public sealed class ContentAttemptEndpointsTests
         var attempt = await StartAttemptAsync(client, token);
 
         Assert.Equal(5, attempt.ExerciseCount);
+    }
+
+    [Fact]
+    public async Task ParallelAnswersSubmitTheExerciseExactlyOnce()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (_, token) = await RegisterStudentAsync(factory, client);
+
+        var attempt = await StartAttemptAsync(client, token);
+        var url = $"/api/v1/content/attempts/{attempt.AttemptId}/answers";
+
+        // Both requests pass the "is the exercise unanswered" read; only the
+        // conditional write may decide which one is accepted.
+        var responses = await Task.WhenAll(
+            PostJsonAsync(
+                client,
+                token,
+                url,
+                new { exerciseId = ChoiceExerciseId, answer = new { optionId = CorrectChoiceOptionId } }),
+            PostJsonAsync(
+                client,
+                token,
+                url,
+                new { exerciseId = ChoiceExerciseId, answer = new { optionId = WrongChoiceOptionId } }));
+
+        Assert.Equal(1, responses.Count(item => item.StatusCode == HttpStatusCode.OK));
+
+        var conflict = Assert.Single(
+            responses,
+            item => item.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(
+            ContentErrorCodes.AnswerAlreadySubmitted,
+            await ReadErrorCodeAsync(conflict));
+
+        var accepted = Assert.Single(
+            responses,
+            item => item.StatusCode == HttpStatusCode.OK);
+        var acceptedBody = await ReadAsync<SubmitAnswerResponse>(accepted);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await dbContext.ExerciseAttempts
+            .AsNoTracking()
+            .SingleAsync(item =>
+                item.LessonAttemptId == attempt.AttemptId &&
+                item.ExerciseId == ChoiceExerciseId);
+
+        // The single stored answer is the one the accepted request graded.
+        Assert.NotNull(stored.AnsweredAtUtc);
+        Assert.Equal(acceptedBody.IsCorrect, stored.IsCorrect);
+    }
+
+    [Fact]
+    public async Task ParallelCompletesCompleteTheAttemptExactlyOnce()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (_, token) = await RegisterStudentAsync(factory, client);
+
+        var attempt = await StartAttemptAsync(client, token);
+        var url = $"/api/v1/content/attempts/{attempt.AttemptId}/complete";
+
+        var responses = await Task.WhenAll(
+            PostAsync(client, token, url),
+            PostAsync(client, token, url));
+
+        Assert.Equal(1, responses.Count(item => item.StatusCode == HttpStatusCode.OK));
+
+        var conflict = Assert.Single(
+            responses,
+            item => item.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(
+            ContentErrorCodes.AttemptAlreadyCompleted,
+            await ReadErrorCodeAsync(conflict));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await dbContext.LessonAttempts
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == attempt.AttemptId);
+
+        Assert.NotNull(stored.CompletedAtUtc);
+        // XP is not accrued yet; completion must not award anything by itself.
+        Assert.Equal(0, stored.XpEarned);
     }
 
     private static async Task<StartAttemptResponse> StartAttemptAsync(
