@@ -30,8 +30,7 @@ jobs:
   e2e-tests:
     runs-on: ubuntu-latest
     env:
-      # Throwaway key for the API started by Playwright's webServer; the real
-      # development key lives in user-secrets (docs/GIT_GUIDE.md, §2.5).
+    
       Jwt__SigningKey: "fourlingo-ci-e2e-signing-key-32-bytes-minimum"
 
     steps:
@@ -45,7 +44,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: frontend/e2e/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/e2e/package-lock.json
 
       - name: Install CSS dependencies and build Tailwind
         run: |
@@ -58,10 +59,25 @@ jobs:
           dotnet build backend/src/FourLingo.Api/FourLingo.Api.csproj
           dotnet build frontend/FourLingo.Web/FourLingo.Web.csproj
 
-      - name: Install E2E dependencies and Playwright Chromium
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      - name: Install E2E dependencies
+        run: npm ci
+        working-directory: frontend/e2e
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/e2e/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend/e2e
+
+      - name: Install Playwright OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
         working-directory: frontend/e2e
 
       - name: Typecheck E2E specs

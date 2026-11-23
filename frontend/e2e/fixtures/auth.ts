@@ -1,4 +1,4 @@
-import { test as base, Page, APIRequestContext } from '@playwright/test';
+import { test as base, Page, APIRequestContext, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -8,7 +8,16 @@ export interface UserCredentials {
   displayName: string;
 }
 
-const API_BASE = 'http://localhost:5182/api/v1';
+const API_BASE = process.env.API_BASE_URL || 'http://localhost:5182/api/v1';
+
+export function generateUniqueUser(): UserCredentials {
+  const unique = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  return {
+    email: `qa_student_${unique}@fourlingo.local`,
+    password: 'Password123!',
+    displayName: `Student_${unique}`,
+  };
+}
 
 export function extractConfirmPathFromLog(userId?: string): string {
   const logPath = path.resolve(__dirname, '../backend.log');
@@ -30,13 +39,20 @@ export function extractConfirmPathFromLog(userId?: string): string {
   throw new Error('Ссылка подтверждения email не найдена в backend.log');
 }
 
+export async function waitForConfirmPath(userId?: string, timeoutMs = 5000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      return extractConfirmPathFromLog(userId);
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  throw new Error(`Ссылка подтверждения${userId ? ` для ${userId}` : ''} не появилась в логе за ${timeoutMs} мс`);
+}
+
 export async function createConfirmedStudent(request: APIRequestContext): Promise<UserCredentials> {
-  const unique = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const user: UserCredentials = {
-    email: `qa_student_${unique}@fourlingo.local`,
-    password: 'Password123!',
-    displayName: `Student_${unique}`,
-  };
+  const user = generateUniqueUser();
 
   const regRes = await request.post(`${API_BASE}/auth/register`, {
     data: { email: user.email, password: user.password, displayName: user.displayName },
@@ -46,9 +62,7 @@ export async function createConfirmedStudent(request: APIRequestContext): Promis
   }
 
   const { userId } = (await regRes.json()) as { userId: string };
-  await new Promise((r) => setTimeout(r, 400));
-
-  const confirmPath = extractConfirmPathFromLog(userId);
+  const confirmPath = await waitForConfirmPath(userId);
   const token = new URL(`http://localhost:5251${confirmPath}`).searchParams.get('token');
 
   const confirmRes = await request.post(`${API_BASE}/auth/confirm-email`, {
@@ -60,6 +74,7 @@ export async function createConfirmedStudent(request: APIRequestContext): Promis
 
   return user;
 }
+
 
 export async function loginViaApi(page: Page, email: string, password: string): Promise<void> {
   const res = await page.request.post(`${API_BASE}/auth/login`, {
@@ -74,7 +89,6 @@ type AuthFixtures = {
   guestPage: Page;
   studentUser: UserCredentials;
   studentPage: Page;
-  adminPage: Page;
 };
 
 export const test = base.extend<AuthFixtures>({
@@ -91,17 +105,9 @@ export const test = base.extend<AuthFixtures>({
   studentPage: async ({ page, studentUser }, use) => {
     await loginViaApi(page, studentUser.email, studentUser.password);
     await page.goto('/courses');
+   
+    await expect(page.locator('h1')).toContainText('Курсы', { timeout: 15000 });
     await use(page);
-  },
-  adminPage: async ({ browser }, use) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const email = process.env.E2E_ADMIN_EMAIL || 'admin@fourlingo.local';
-    const password = process.env.E2E_ADMIN_PASSWORD || 'AdminPassword123!';
-    await loginViaApi(page, email, password);
-    await page.goto('/courses');
-    await use(page);
-    await context.close();
   },
 });
 
