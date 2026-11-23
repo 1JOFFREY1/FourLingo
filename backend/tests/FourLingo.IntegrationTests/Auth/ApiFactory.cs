@@ -15,6 +15,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         Path.GetTempPath(),
         $"fourlingo-tests-{Guid.NewGuid():N}.db");
 
+    protected string DatabasePath => _databasePath;
+
     public CapturingEmailSender EmailSender =>
         Services.GetRequiredService<CapturingEmailSender>();
 
