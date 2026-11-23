@@ -81,6 +81,30 @@ cd FourLingo
 
 Если репозиторий приватный, попросите тим лида добавить вас в collaborators.
 
+### 2.5 Секреты локальной разработки (JWT)
+
+Ключ подписи JWT (`Jwt:SigningKey`) в репозитории не хранится. Для локального запуска задайте его через user-secrets — файл лежит вне репозитория, в профиле пользователя:
+
+```powershell
+dotnet user-secrets set "Jwt:SigningKey" "<ключ минимум 32 байта>" --project backend/src/FourLingo.Api
+```
+
+Сгенерировать ключ можно так:
+
+```powershell
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+```
+
+- User-secrets применяются только в Development и в git не попадают.
+- Для Docker Compose переменная `JWT_SIGNING_KEY` берётся из окружения или из `.env` в корне репозитория (файл в `.gitignore`, образец — `.env.example`):
+
+```powershell
+$env:JWT_SIGNING_KEY = "<ключ минимум 32 байта>"
+docker compose up --build
+```
+
+- В production ключ передаётся переменной окружения `Jwt__SigningKey` (GitHub Secrets или переменные хостинга). Без ключа приложение падает на старте с сообщением `Jwt:SigningKey is not configured.` — это ожидаемое поведение, а не ошибка сборки.
+
 ---
 
 ## 3. Базовые понятия
