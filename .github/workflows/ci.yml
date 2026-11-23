@@ -45,14 +45,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: frontend/e2e/package-lock.json
 
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Build Tailwind theme
-        run: npm run build:css
+      - name: Install CSS dependencies and build Tailwind
+        run: |
+          npm ci
+          npm run build:css
         working-directory: frontend
 
       - name: Build backend and web app
@@ -60,22 +58,24 @@ jobs:
           dotnet build backend/src/FourLingo.Api/FourLingo.Api.csproj
           dotnet build frontend/FourLingo.Web/FourLingo.Web.csproj
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: frontend
+      - name: Install E2E dependencies and Playwright Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+        working-directory: frontend/e2e
 
       - name: Typecheck E2E specs
-        run: npx tsc --noEmit
-        working-directory: frontend
+        run: npm run typecheck
+        working-directory: frontend/e2e
 
       - name: Run Playwright E2E tests
-        run: npx playwright test
-        working-directory: frontend
+        run: npm test
+        working-directory: frontend/e2e
 
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: |
-            frontend/playwright-report
-            frontend/test-results
+            frontend/e2e/playwright-report
+            frontend/e2e/test-results
