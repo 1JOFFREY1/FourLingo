@@ -10,7 +10,6 @@ using FourLingo.Infrastructure.Email;
 using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
 using FourLingo.Infrastructure.Progress;
-using FourLingo.Infrastructure.Progress;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
