@@ -227,8 +227,25 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
 
         var today = CurrentLocalDate(user.TimeZoneId);
 
+        // §9.8: goalMet answers for the day that is already in progress, so it
+        // uses the goal in force now — not the goal being set. The current day
+        // and the streak stay untouched by a goal change.
+        var effective = PendingDailyGoal.Apply(
+            user.DailyGoalXp,
+            user.PendingDailyGoalXp,
+            user.PendingDailyGoalFromLocalDate,
+            today);
+
+        if (effective.Applied)
+        {
+            // A pending goal whose day already arrived is promoted first, so the
+            // new request below is stored on top of a consistent state.
+            user.DailyGoalXp = effective.EffectiveTargetXp;
+        }
+
         // §6: the new goal applies from the next local window. Until then the
-        // current day keeps the old target, so the request is stored, not applied.
+        // current day keeps the effective target, so the request is stored, not
+        // applied.
         user.PendingDailyGoalXp = targetXp;
         user.PendingDailyGoalFromLocalDate = DailyGoalRules.NextLocalDate(today);
 
@@ -236,8 +253,11 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
 
         var todayXp = await ReadDayXpAsync(userId, today, user.TimeZoneId, cancellationToken);
 
-        // The response reflects the new goal (§9.8) with today's accumulated XP.
-        return new DailyGoalInfo(targetXp, todayXp, todayXp >= targetXp);
+        // targetXp is the new goal; goalMet is the state of today's window.
+        return new DailyGoalInfo(
+            targetXp,
+            todayXp,
+            todayXp >= effective.EffectiveTargetXp);
     }
 
     private async Task<UserSnapshot> LoadUserAsync(

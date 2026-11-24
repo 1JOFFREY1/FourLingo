@@ -11,8 +11,6 @@ public static class DailyGoalRules
 
     public const int MaxTargetXp = 500;
 
-    public const int DefaultTargetXp = 50;
-
     /// <summary>Whether <paramref name="targetXp"/> is an allowed goal (§9.8).</summary>
     public static bool IsValidTarget(int targetXp) =>
         targetXp is >= MinTargetXp and <= MaxTargetXp;

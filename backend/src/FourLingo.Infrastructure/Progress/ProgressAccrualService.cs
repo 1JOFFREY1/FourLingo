@@ -233,10 +233,23 @@ public sealed class ProgressAccrualService(
         Guid CurrentLessonId)
     {
         /// <summary>
-        /// Folds the current attempt into the aggregates and clamps the total:
-        /// the snapshot type is <c>int</c> based. The attempt passed before the
-        /// XP event was written, and its lesson counts as passed exactly when
-        /// this attempt passed — the aggregates above exclude it.
+        /// Folds the current attempt into the aggregates that deliberately exclude
+        /// it, and clamps the total: the snapshot type is <c>int</c> based.
+        /// <para>
+        /// What is and is not folded in — this differs per aggregate:
+        /// <list type="bullet">
+        /// <item><c>HasAnyPassedLesson</c>, <c>HasPerfectLesson</c> and
+        /// <c>PassedLessonIds</c> come from queries with an explicit
+        /// <c>Id != request.AttemptId</c> filter, so the current attempt is absent
+        /// and is added here.</item>
+        /// <item><c>CorrectAnswersCount</c> is a plain count of all the user's
+        /// answered exercises with no attempt filter. The answers were written by
+        /// earlier answer requests, so <b>this attempt's answers are already
+        /// included</b>. Do not add them again.</item>
+        /// <item><c>TotalXpBefore</c> is read before the new XP event is inserted,
+        /// so <c>xpAwarded</c> is added.</item>
+        /// </list>
+        /// </para>
         /// </summary>
         public AchievementEvaluator.AchievementSnapshot ToSnapshot(
             bool currentPassed,

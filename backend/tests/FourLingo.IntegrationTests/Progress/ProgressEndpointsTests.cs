@@ -252,12 +252,13 @@ public sealed class ProgressEndpointsTests
 
         var set = await response.Content.ReadFromJsonAsync<DailyGoalInfo>(JsonOptions);
         Assert.NotNull(set);
-        // The response reflects the new goal with today's XP (§9.8).
+        // targetXp is the new goal; goalMet describes today's window (§9.8).
         Assert.Equal(100, set.TargetXp);
         Assert.Equal(60, set.TodayXp);
-        Assert.False(set.GoalMet);
+        Assert.True(set.GoalMet);
 
-        // But the current day is still measured against the old goal of 50.
+        // The current day is still measured against the old goal of 50, so the
+        // summary agrees with the PUT about the state of today.
         var summary = await GetAsync<ProgressSummary>(
             client,
             token,
@@ -266,6 +267,7 @@ public sealed class ProgressEndpointsTests
         Assert.Equal(50, summary.DailyGoal.TargetXp);
         Assert.Equal(60, summary.DailyGoal.TodayXp);
         Assert.True(summary.DailyGoal.GoalMet);
+        Assert.Equal(set.GoalMet, summary.DailyGoal.GoalMet);
 
         // The goal is stored as pending, not applied.
         await using var scope = factory.Services.CreateAsyncScope();
@@ -275,6 +277,72 @@ public sealed class ProgressEndpointsTests
         Assert.Equal(50, user.DailyGoalXp);
         Assert.Equal(100, user.PendingDailyGoalXp);
         Assert.NotNull(user.PendingDailyGoalFromLocalDate);
+    }
+
+    [Fact]
+    public async Task RaisingTheGoalKeepsAClosedDayClosed()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (_, token) = await RegisterStudentAsync(factory, client);
+
+        // 60 XP against the default goal of 50: today is already closed.
+        await CompleteDemoLessonAsync(client, token);
+
+        var before = await GetAsync<ProgressSummary>(
+            client,
+            token,
+            "/api/v1/progress/summary");
+        Assert.True(before.DailyGoal.GoalMet);
+
+        // Raising the goal must not reopen the day that is already done (§9.8).
+        var response = await SendJsonAsync(
+            client,
+            token,
+            HttpMethod.Put,
+            "/api/v1/progress/daily-goal",
+            new { targetXp = 500 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var set = await response.Content.ReadFromJsonAsync<DailyGoalInfo>(JsonOptions);
+        Assert.NotNull(set);
+        Assert.Equal(500, set.TargetXp);
+        Assert.Equal(60, set.TodayXp);
+        // goalMet is judged by the goal in force today (50), not by the new 500.
+        Assert.True(set.GoalMet);
+
+        // The streak earned today survives the goal change.
+        var after = await GetAsync<ProgressSummary>(
+            client,
+            token,
+            "/api/v1/progress/summary");
+        Assert.Equal(1, after.Streak.Current);
+        Assert.True(after.DailyGoal.GoalMet);
+    }
+
+    [Fact]
+    public async Task OpenDayStaysOpenWhenTheGoalIsRaised()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (_, token) = await RegisterStudentAsync(factory, client);
+
+        // No XP yet, so the day is open under the default goal of 50.
+        var response = await SendJsonAsync(
+            client,
+            token,
+            HttpMethod.Put,
+            "/api/v1/progress/daily-goal",
+            new { targetXp = 100 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var set = await response.Content.ReadFromJsonAsync<DailyGoalInfo>(JsonOptions);
+        Assert.NotNull(set);
+        Assert.Equal(100, set.TargetXp);
+        Assert.Equal(0, set.TodayXp);
+        Assert.False(set.GoalMet);
     }
 
     [Fact]
