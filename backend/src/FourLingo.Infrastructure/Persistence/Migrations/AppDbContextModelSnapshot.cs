@@ -463,6 +463,12 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
                     b.Property<string>("PasswordHash")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("PendingDailyGoalFromLocalDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PendingDailyGoalXp")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("TEXT");
 

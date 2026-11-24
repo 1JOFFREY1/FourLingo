@@ -21,9 +21,7 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
         CancellationToken cancellationToken = default)
     {
         var user = await dbContext.Users
-            .AsNoTracking()
             .Where(item => item.Id == userId)
-            .Select(item => new { item.DailyGoalXp, item.TimeZoneId })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (user is null)
@@ -39,14 +37,33 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
             : timeZoneId;
 
         var today = UserDayClock.LocalDate(completedAtUtc, effectiveTimeZoneId);
+
+        // §6: a goal set today applies from the next local window, so the accrual
+        // reads the goal through the same single lazy-apply point as the query
+        // side. Promotion happens here at most once per call, inside the
+        // completion transaction.
+        var pending = PendingDailyGoal.Apply(
+            user.DailyGoalXp,
+            user.PendingDailyGoalXp,
+            user.PendingDailyGoalFromLocalDate,
+            today);
+
+        var dailyGoalXp = pending.EffectiveTargetXp;
+
+        if (pending.Applied)
+        {
+            // The goal already moved to the next window: record the promotion
+            // together with the streak, so it happens exactly once.
+            user.DailyGoalXp = pending.EffectiveTargetXp;
+            user.PendingDailyGoalXp = null;
+            user.PendingDailyGoalFromLocalDate = null;
+        }
+
         var (startUtc, endUtc) = UserDayClock.LocalDayWindow(today, effectiveTimeZoneId);
 
-        // §6: the goal is measured in XP per local day. This is the known
-        // simplification of part 3: the current DailyGoalXp is used, without the
-        // "applies from the next day window" rule of the daily-goal endpoint.
         var todayXp = await ReadDayXpAsync(userId, startUtc, endUtc, cancellationToken);
 
-        var goalMetToday = todayXp >= user.DailyGoalXp;
+        var goalMetToday = todayXp >= dailyGoalXp;
 
         var existing = await dbContext.Streaks
             .SingleOrDefaultAsync(streak => streak.UserId == userId, cancellationToken);
@@ -59,37 +76,47 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
             existing?.FreezeCount ?? 0,
             goalMetToday);
 
+        var streakChanged = false;
+
         if (existing is null)
         {
-            // No counted day yet and the goal is not met: nothing to persist.
-            if (outcome.LastGoalLocalDate is null)
+            // No counted day yet and the goal is not met: only a pending goal
+            // promotion may still need a write.
+            if (outcome.LastGoalLocalDate is not null)
             {
-                return outcome;
-            }
+                dbContext.Streaks.Add(new Streak
+                {
+                    UserId = userId,
+                    CurrentStreak = outcome.CurrentStreak,
+                    BestStreak = outcome.BestStreak,
+                    FreezeCount = outcome.FreezeCount,
+                    LastGoalLocalDate = outcome.LastGoalLocalDate
+                });
 
-            dbContext.Streaks.Add(new Streak
-            {
-                UserId = userId,
-                CurrentStreak = outcome.CurrentStreak,
-                BestStreak = outcome.BestStreak,
-                FreezeCount = outcome.FreezeCount,
-                LastGoalLocalDate = outcome.LastGoalLocalDate
-            });
+                streakChanged = true;
+            }
         }
         else
         {
-            if (!HasChanges(existing, outcome))
+            if (HasChanges(existing, outcome))
             {
-                return outcome;
-            }
+                existing.CurrentStreak = outcome.CurrentStreak;
+                existing.BestStreak = outcome.BestStreak;
+                existing.FreezeCount = outcome.FreezeCount;
+                existing.LastGoalLocalDate = outcome.LastGoalLocalDate;
 
-            existing.CurrentStreak = outcome.CurrentStreak;
-            existing.BestStreak = outcome.BestStreak;
-            existing.FreezeCount = outcome.FreezeCount;
-            existing.LastGoalLocalDate = outcome.LastGoalLocalDate;
+                streakChanged = true;
+            }
         }
 
-        await SaveIgnoringConcurrentCreateAsync(userId, cancellationToken);
+        if (streakChanged)
+        {
+            await SaveIgnoringConcurrentCreateAsync(userId, cancellationToken);
+        }
+        else if (pending.Applied)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         return outcome;
     }

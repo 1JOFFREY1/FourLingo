@@ -10,6 +10,7 @@ using FourLingo.Infrastructure.Email;
 using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
 using FourLingo.Infrastructure.Progress;
+using FourLingo.Infrastructure.Progress;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -127,6 +128,7 @@ public static class DependencyInjection
         services.AddScoped<IContentCatalogService, ContentCatalogService>();
         services.AddScoped<IStreakService, StreakService>();
         services.AddScoped<IProgressAccrualService, ProgressAccrualService>();
+        services.AddScoped<IProgressQueryService, ProgressQueryService>();
         services.AddScoped<IContentAttemptService, ContentAttemptService>();
         services.AddScoped<IEmailSender, LogEmailSender>();
         services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();

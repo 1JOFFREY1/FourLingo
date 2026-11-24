@@ -191,6 +191,68 @@ public sealed class StreakCalculatorTests
     }
 
     [Fact]
+    public void DecayResetsALapsedStreakWithoutAFreeze()
+    {
+        var outcome = StreakCalculator.DecayIfLapsed(
+            Today.AddDays(-5),
+            Today,
+            currentStreak: 7,
+            bestStreak: 12,
+            freezeCount: 0);
+
+        // §5.3: a missed day without a freeze ends the series; the best one is
+        // history and survives.
+        Assert.Equal(0, outcome.CurrentStreak);
+        Assert.Equal(12, outcome.BestStreak);
+        Assert.Equal(Today.AddDays(-5), outcome.LastGoalLocalDate);
+    }
+
+    [Fact]
+    public void DecayKeepsYesterdayAndToday()
+    {
+        foreach (var past in new[] { Today, Today.AddDays(-1) })
+        {
+            var outcome = StreakCalculator.DecayIfLapsed(
+                past,
+                Today,
+                currentStreak: 7,
+                bestStreak: 7,
+                freezeCount: 0);
+
+            Assert.Equal(7, outcome.CurrentStreak);
+        }
+    }
+
+    [Fact]
+    public void DecayRespectsAFreeze()
+    {
+        var outcome = StreakCalculator.DecayIfLapsed(
+            Today.AddDays(-5),
+            Today,
+            currentStreak: 7,
+            bestStreak: 7,
+            freezeCount: 1);
+
+        // The freeze is not spent on read: it is spent by the next completion.
+        Assert.Equal(7, outcome.CurrentStreak);
+        Assert.Equal(1, outcome.FreezeCount);
+    }
+
+    [Fact]
+    public void DecayOfAUserWithoutAStreakIsNeutral()
+    {
+        var outcome = StreakCalculator.DecayIfLapsed(
+            lastGoalLocalDate: null,
+            Today,
+            currentStreak: 0,
+            bestStreak: 0,
+            freezeCount: 0);
+
+        Assert.Equal(0, outcome.CurrentStreak);
+        Assert.Null(outcome.LastGoalLocalDate);
+    }
+
+    [Fact]
     public void FreezesAreNeverEarnedByTheTransition()
     {
         foreach (var gap in new[] { 0, 1, 2, 10, 100 })
