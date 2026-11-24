@@ -13,18 +13,20 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'dotnet run --no-build --project ../backend/src/FourLingo.Api --urls http://localhost:5182 > backend.log 2>&1',
+      command: 'dotnet run --no-build --no-launch-profile --project ../../backend/src/FourLingo.Api --urls http://localhost:5182 > backend.log 2>&1',
       url: 'http://localhost:5182/health',
       reuseExistingServer: !process.env.CI,
       timeout: 240 * 1000,
       env: {
         ASPNETCORE_ENVIRONMENT: 'Development',
+        Jwt__SigningKey: 'fourlingo-e2e-test-signing-key-32chars!',
+        Database__MigrateOnStartup: 'true',
         RateLimiting__LoginPermitLimit: '20',
         RateLimiting__RegisterPermitLimit: '20',
       },
     },
     {
-      command: 'dotnet run --no-build --project ./FourLingo.Web --urls http://localhost:5251',
+      command: 'dotnet run --no-build --no-launch-profile --project ../FourLingo.Web --urls http://localhost:5251',
       url: 'http://localhost:5251',
       reuseExistingServer: !process.env.CI,
       timeout: 240 * 1000,
