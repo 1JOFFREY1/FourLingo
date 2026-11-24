@@ -99,4 +99,47 @@ public static class StreakCalculator
         int freezeCount,
         DateOnly today) =>
         new(currentStreak, Math.Max(bestStreak, currentStreak), freezeCount, today);
+
+    /// <summary>
+    /// Read-time decay of a lapsed streak (§5.3): when the last counted day is
+    /// older than yesterday and no freeze is left, the series is over. The rule
+    /// lives here, not in the query, so the read path and any future writer
+    /// agree on when a streak is dead.
+    /// </summary>
+    public static StreakOutcome DecayIfLapsed(
+        DateOnly? lastGoalLocalDate,
+        DateOnly today,
+        int currentStreak,
+        int bestStreak,
+        int freezeCount)
+    {
+        var safeCurrent = Math.Max(currentStreak, 0);
+        var safeBest = Math.Max(bestStreak, 0);
+        var safeFreeze = Math.Max(freezeCount, 0);
+
+        if (lastGoalLocalDate is null || safeFreeze > 0 || safeCurrent == 0)
+        {
+            return new StreakOutcome(
+                safeCurrent,
+                Math.Max(safeBest, safeCurrent),
+                safeFreeze,
+                lastGoalLocalDate);
+        }
+
+        // Today or yesterday means the series can still be continued or is
+        // already counted; only an older last day without a freeze is dead.
+        var gap = today.DayNumber - lastGoalLocalDate.Value.DayNumber;
+        if (gap <= 1)
+        {
+            return new StreakOutcome(
+                safeCurrent,
+                Math.Max(safeBest, safeCurrent),
+                safeFreeze,
+                lastGoalLocalDate);
+        }
+
+        // The counter resets, the personal best survives: the best streak is a
+        // historical figure (§9.4 returns it as-is).
+        return new StreakOutcome(0, safeBest, safeFreeze, lastGoalLocalDate);
+    }
 }
