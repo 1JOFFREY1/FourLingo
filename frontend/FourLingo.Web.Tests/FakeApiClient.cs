@@ -8,12 +8,12 @@ internal sealed class FakeApiClient : Services.IApiClient
 
     public List<object?> PatchedRequests { get; } = new();
 
-    public Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken = default)
+    public async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken = default)
     {
         var value = GetJsonHandler?.Invoke(url)
             ?? throw new InvalidOperationException("GetJsonAsync не настроен в этом тесте.");
 
-        return Task.FromResult((T?)value);
+        return (T?)value;
     }
 
     public Task<string> GetStringAsync(string url, CancellationToken cancellationToken = default)
@@ -41,4 +41,10 @@ internal sealed class FakeApiClient : Services.IApiClient
 
         return (TResponse?)value;
     }
+
+    public Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
+        => throw new InvalidOperationException("PutJsonAsync не настроен в этом тесте.");
 }

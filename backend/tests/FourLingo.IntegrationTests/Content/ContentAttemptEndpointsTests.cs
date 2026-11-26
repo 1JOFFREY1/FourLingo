@@ -595,7 +595,8 @@ public sealed class ContentAttemptEndpointsTests
             .SingleAsync(item => item.Id == attempt.AttemptId);
 
         Assert.NotNull(stored.CompletedAtUtc);
-        // XP is not accrued yet; completion must not award anything by itself.
+        // No answers were submitted, so the failed attempt pays no XP: the
+        // accrual rules of §3.2 give 0 for zero correct answers.
         Assert.Equal(0, stored.XpEarned);
     }
 

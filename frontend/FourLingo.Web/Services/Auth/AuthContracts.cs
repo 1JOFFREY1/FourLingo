@@ -35,7 +35,6 @@ public sealed record UserProfile(
     string DisplayName,
     IReadOnlyList<string> Roles,
     string? TimeZone,
-    int DailyGoalXp,
     int Level,
     bool EmailConfirmed,
     DateTimeOffset CreatedAt);
@@ -43,5 +42,4 @@ public sealed record UserProfile(
 public sealed record UpdateProfileRequest(
     string? DisplayName,
     string? TimeZone,
-    int? DailyGoalXp,
     int? Level);

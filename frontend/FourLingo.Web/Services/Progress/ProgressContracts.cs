@@ -60,3 +60,5 @@ public sealed record TopicAccuracy(
 
 /// <summary>Смена дневной цели: PUT /api/v1/progress/daily-goal (§9.8).</summary>
 public sealed record SetDailyGoalRequest(int TargetXp);
+
+public sealed record DailyGoalResponse(int TargetXp, int TodayXp, bool GoalMet);

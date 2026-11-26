@@ -38,11 +38,6 @@ public sealed class UserProfileService(UserManager<AppUser> userManager)
             user.TimeZoneId = request.TimeZone;
         }
 
-        if (request.DailyGoalXp is not null)
-        {
-            user.DailyGoalXp = request.DailyGoalXp.Value;
-        }
-
         if (request.Level is not null)
         {
             user.Level = request.Level.Value;
@@ -67,7 +62,6 @@ public sealed class UserProfileService(UserManager<AppUser> userManager)
             user.DisplayName ?? string.Empty,
             roles.ToArray(),
             user.TimeZoneId,
-            user.DailyGoalXp,
             user.Level,
             user.EmailConfirmed,
             user.CreatedAtUtc);
