@@ -4,26 +4,45 @@ internal sealed class FakeApiClient : Services.IApiClient
 {
     public Func<string, object?>? GetJsonHandler { get; set; }
 
+    public Func<string, Task<object?>>? GetJsonAsyncHandler { get; set; }
+
+    public Func<string, object?, Task<object?>>? PostJsonHandler { get; set; }
+
     public Func<string, object?, Task<object?>>? PatchJsonHandler { get; set; }
+
+    public List<object?> PostedRequests { get; } = new();
 
     public List<object?> PatchedRequests { get; } = new();
 
     public async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken = default)
     {
-        var value = GetJsonHandler?.Invoke(url)
+        if (GetJsonAsyncHandler is not null)
+        {
+            return (T?)await GetJsonAsyncHandler(url);
+        }
+
+        var handler = GetJsonHandler
             ?? throw new InvalidOperationException("GetJsonAsync не настроен в этом тесте.");
 
-        return (T?)value;
+        return (T?)handler(url);
     }
 
     public Task<string> GetStringAsync(string url, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException("GetStringAsync не настроен в этом тесте.");
 
-    public Task<TResponse?> PostJsonAsync<TRequest, TResponse>(
+    public async Task<TResponse?> PostJsonAsync<TRequest, TResponse>(
         string url,
         TRequest body,
         CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException("PostJsonAsync не настроен в этом тесте.");
+    {
+        PostedRequests.Add(body);
+
+        var value = PostJsonHandler is null
+            ? throw new InvalidOperationException("PostJsonAsync не настроен в этом тесте.")
+            : await PostJsonHandler(url, body);
+
+        return (TResponse?)value;
+    }
 
     public Task PostJsonAsync<TRequest>(string url, TRequest body, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException("PostJsonAsync не настроен в этом тесте.");
