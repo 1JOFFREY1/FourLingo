@@ -1,0 +1,35 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  use: {
+    baseURL: process.env.BASE_URL || 'http://localhost:5251',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+  },
+  webServer: [
+    {
+      command: 'dotnet run --no-build --no-launch-profile --project ../../backend/src/FourLingo.Api --urls http://localhost:5182 > backend.log 2>&1',
+      url: 'http://localhost:5182/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 240 * 1000,
+      env: {
+        ASPNETCORE_ENVIRONMENT: 'Development',
+        Jwt__SigningKey: 'fourlingo-e2e-test-signing-key-32chars!',
+        Database__MigrateOnStartup: 'true',
+        RateLimiting__LoginPermitLimit: '20',
+        RateLimiting__RegisterPermitLimit: '20',
+      },
+    },
+    {
+      command: 'dotnet run --no-build --no-launch-profile --project ../FourLingo.Web --urls http://localhost:5251',
+      url: 'http://localhost:5251',
+      reuseExistingServer: !process.env.CI,
+      timeout: 240 * 1000,
+    },
+  ],
+});

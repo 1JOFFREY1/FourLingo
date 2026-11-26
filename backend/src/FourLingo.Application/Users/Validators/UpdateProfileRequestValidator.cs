@@ -10,7 +10,6 @@ public sealed class UpdateProfileRequestValidator : AbstractValidator<UpdateProf
             .Must(request =>
                 request.DisplayName is not null ||
                 request.TimeZone is not null ||
-                request.DailyGoalXp is not null ||
                 request.Level is not null)
             .WithMessage("Передайте хотя бы одно поле для обновления.")
             .OverridePropertyName("request");
@@ -23,13 +22,6 @@ public sealed class UpdateProfileRequestValidator : AbstractValidator<UpdateProf
         RuleFor(request => request.TimeZone)
             .Must(BeValidTimeZone).WithMessage("Укажите корректный часовой пояс IANA.")
             .When(request => request.TimeZone is not null);
-
-        RuleFor(request => request.DailyGoalXp)
-            .InclusiveBetween(10, 200)
-            .WithMessage("Дневная цель должна быть от 10 до 200 XP.")
-            .Must(goal => goal % 10 == 0)
-            .WithMessage("Дневная цель должна быть кратна 10.")
-            .When(request => request.DailyGoalXp is not null);
 
         RuleFor(request => request.Level)
             .InclusiveBetween(1, 5)

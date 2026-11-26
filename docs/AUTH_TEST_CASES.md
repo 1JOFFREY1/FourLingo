@@ -45,7 +45,7 @@
 * **Ожидаемый результат:** 
   * HTTP статус `200 OK`.
   * В JSON-теле ответа возвращается короткоживущий `accessToken` (сохраняется строго в оперативной памяти UI через `TokenStore`, регрессионный маркер — **`localStorage` браузера остается абсолютно пустым**).
-  * В заголовках ответа присутствует `Set-Cookie` с токеном `fourlingo-refresh-token` (путь限制 `/api/v1/auth`). Флаги куки: `HttpOnly = true`, `SameSite = Lax`. Флаг `Secure = true` выставляется автоматически везде, кроме среды `Development`.
+ * В заголовках ответа присутствует `Set-Cookie` с кукой `refresh_token` (путь `/api/v1/auth`). Флаги куки: `HttpOnly = true`, `SameSite = Lax`. Флаг `Secure = true` выставляется автоматически везде, кроме среды `Development`.
 
 ### TC-AUTH-03: Ротация Refresh-токенов
 * **Тип:** [API-Авто]

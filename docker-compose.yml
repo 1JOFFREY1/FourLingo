@@ -9,6 +9,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Default: "Data Source=/data/fourlingo.db;Default Timeout=30"
       Database__MigrateOnStartup: "true"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY}"
     volumes:
       - fourlingo-data:/data
 

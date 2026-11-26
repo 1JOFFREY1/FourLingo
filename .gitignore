@@ -31,7 +31,7 @@ secrets.json
 .DS_Store
 Thumbs.db
 *.log
-
-# Playwright artifacts
 test-results/
 playwright-report/
+blob-report/
+
