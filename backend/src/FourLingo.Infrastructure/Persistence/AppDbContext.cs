@@ -1,4 +1,5 @@
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Placement;
 using FourLingo.Domain.Progress;
 using FourLingo.Domain.Users;
 using FourLingo.Infrastructure.Identity;
@@ -36,6 +37,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
 
     public DbSet<Streak> Streaks => Set<Streak>();
+
+    public DbSet<PlacementTestResult> PlacementTestResults => Set<PlacementTestResult>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

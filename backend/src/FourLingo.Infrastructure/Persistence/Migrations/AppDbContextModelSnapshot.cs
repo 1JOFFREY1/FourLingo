@@ -289,6 +289,39 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
                     b.ToTable("TopicTags", (string)null);
                 });
 
+            modelBuilder.Entity("FourLingo.Domain.Placement.PlacementTestResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AppliedLevel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ComputedLevel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("TakenAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TakenAtUtc");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PlacementTestResults", (string)null);
+                });
+
             modelBuilder.Entity("FourLingo.Domain.Progress.Streak", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -723,6 +756,15 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Course");
+                });
+
+            modelBuilder.Entity("FourLingo.Domain.Placement.PlacementTestResult", b =>
+                {
+                    b.HasOne("FourLingo.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FourLingo.Domain.Progress.Streak", b =>
