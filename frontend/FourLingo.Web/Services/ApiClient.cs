@@ -72,6 +72,18 @@ public class ApiClient : IApiClient, IDisposable
         return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
     }
 
+    public async Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            () => CreateJsonRequest(HttpMethod.Put, url, body),
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(
         Func<HttpRequestMessage> requestFactory,
         CancellationToken cancellationToken)

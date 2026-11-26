@@ -56,6 +56,8 @@
             </dl>
         </Card>
 
+        <ProgressSummarySection ShowDailyGoalEditor="true" />
+
         <Card Eyebrow="Настройки" Title="Обучение">
             @if (_isSaved)
             {
@@ -79,7 +81,7 @@
                 </div>
             }
 
-            <form class="flex flex-col gap-fl-4" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+            <form id="profile-form" class="flex flex-col gap-fl-4" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
                 <TextField Label="Имя" IsRequired
                            @bind-Value="_displayName"
                            ErrorText="@_errors["displayName"]"
@@ -91,12 +93,6 @@
                              Options="_timeZoneOptions"
                              ErrorText="@_errors["timeZone"]"
                              HelperText="Влияет на стрик и дневную цель. Формат IANA, например Europe/Minsk." />
-
-                <SelectField Label="Дневная цель"
-                             @bind-Value="_dailyGoal"
-                             Options="DailyGoalOptions"
-                             ErrorText="@_errors["dailyGoalXp"]"
-                             HelperText="От 10 до 200 XP, кратно 10." />
 
                 <SelectField Label="Уровень английского"
                              @bind-Value="_level"
@@ -129,13 +125,6 @@
         new("4", "B2 — выше среднего"),
         new("5", "C1 — продвинутый")
     ];
-
-    private static readonly IReadOnlyList<SelectOption> DailyGoalOptions =
-        Enumerable.Range(1, 20)
-            .Select(step => new SelectOption(
-                (step * 10).ToString(CultureInfo.InvariantCulture),
-                $"{step * 10} XP"))
-            .ToArray();
 
     private static readonly IReadOnlyList<SelectOption> CommonTimeZones =
     [
@@ -173,7 +162,6 @@
     private LoadStatus _status = LoadStatus.Loading;
     private string? _displayName;
     private string? _timeZone;
-    private string _dailyGoal = "50";
     private string _level = "1";
     private string? _loadError;
     private string? _saveError;
@@ -304,19 +292,16 @@
     private UpdateProfileRequest? BuildUpdateRequest(string displayName)
     {
         var profile = _profile!;
-        var dailyGoalXp = int.Parse(_dailyGoal, CultureInfo.InvariantCulture);
         var level = int.Parse(_level, CultureInfo.InvariantCulture);
 
         // PATCH принимает только изменённые поля, хотя бы одно: docs/API_AUTH.md §4.8.
         var request = new UpdateProfileRequest(
             displayName == profile.DisplayName ? null : displayName,
             string.Equals(_timeZone, profile.TimeZone, StringComparison.Ordinal) ? null : _timeZone,
-            dailyGoalXp == profile.DailyGoalXp ? null : dailyGoalXp,
             level == profile.Level ? null : level);
 
         return request.DisplayName is null
             && request.TimeZone is null
-            && request.DailyGoalXp is null
             && request.Level is null
                 ? null
                 : request;
@@ -326,7 +311,6 @@
     {
         _profile = profile;
         _displayName = profile.DisplayName;
-        _dailyGoal = profile.DailyGoalXp.ToString(CultureInfo.InvariantCulture);
         _level = profile.Level.ToString(CultureInfo.InvariantCulture);
 
         // Список должен содержать текущий пояс сервера до рендера select, иначе браузер не выберет сохранённое значение.

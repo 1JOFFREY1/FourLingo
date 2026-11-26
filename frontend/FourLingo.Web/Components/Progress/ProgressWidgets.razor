@@ -1,0 +1,44 @@
+@namespace FourLingo.Web.Components
+
+<div class="grid gap-fl-4 sm:grid-cols-2">
+    <Card Eyebrow="Опыт" Title="@($"{Summary.TotalXp} XP")">
+        <p class="text-sm text-text-muted">
+            Всего опыта · точность ответов @Summary.OverallAccuracyPercent%
+        </p>
+    </Card>
+
+    <Card Eyebrow="Уровень" Title="@($"Уровень {Summary.Level}")">
+        <ProgressBar Label="Прогресс уровня" Value="Summary.LevelProgressPercent" ShowValue="true" Size="ControlSize.Small" />
+        <p class="mt-fl-2 text-sm text-text-muted">
+            @Summary.TotalXp из @Summary.NextLevelXp XP до уровня @(Summary.Level + 1)
+        </p>
+    </Card>
+
+    <Card Eyebrow="Серия" Title="@RussianPlural.Format(Summary.Streak.Current, "день", "дня", "дней")">
+        <p class="text-sm text-text-muted">
+            Подряд · лучшая серия: @Summary.Streak.Best
+        </p>
+    </Card>
+
+    <Card Eyebrow="Дневная цель" Title="@($"{Summary.DailyGoal.TodayXp} из {Summary.DailyGoal.TargetXp} XP")">
+        <ProgressBar Label="Дневная цель"
+                     Value="Summary.DailyGoal.TodayXp"
+                     Max="@Math.Max(1, Summary.DailyGoal.TargetXp)"
+                     ShowValue="true"
+                     Size="ControlSize.Small" />
+        <div class="mt-fl-2">
+            @if (Summary.DailyGoal.GoalMet)
+            {
+                <Badge Variant="BadgeVariant.Success" HasDot="true">Цель дня достигнута</Badge>
+            }
+            else
+            {
+                <Badge Variant="BadgeVariant.Neutral">Цель дня не достигнута</Badge>
+            }
+        </div>
+    </Card>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProgressSummary Summary { get; set; } = default!;
+}

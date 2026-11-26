@@ -20,4 +20,9 @@ public interface IApiClient
         string url,
         TRequest body,
         CancellationToken cancellationToken = default);
+
+    Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default);
 }
