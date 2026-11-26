@@ -28,6 +28,12 @@
                 <Card Eyebrow="Повторение" Title="Карточки на сегодня повторены" Tone="CardTone.Success">
                     <div class="flex flex-col items-start gap-fl-4">
                         <p>@RussianPlural.Format(_reviewedCount, "карточка", "карточки", "карточек") — готово. Следующий показ сервер рассчитает сам.</p>
+                        @if (_dueCount > _cards.Count)
+                        {
+                            <p class="text-sm text-text-muted">
+                                @RussianPlural.Format(_dueCount - _cards.Count, "карточка", "карточки", "карточек") ещё в очереди — нажмите «Проверить очередь».
+                            </p>
+                        }
                         <div class="flex flex-wrap items-center gap-fl-3">
                             <Button OnClick="LoadAsync">Проверить очередь</Button>
                             <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">Открыть каталог</NavLink>
@@ -49,7 +55,7 @@
                                  Size="ControlSize.Small" />
                 </div>
 
-                <Card Eyebrow="Слово или правило" Title="@card.Prompt">
+                <Card Eyebrow="@CardEyebrow(card)" Title="@card.Prompt">
                     <div class="flex flex-col gap-fl-4">
                         @if (!_revealed)
                         {
@@ -59,10 +65,6 @@
                         {
                             <div class="flex flex-col gap-fl-2" aria-live="polite">
                                 <p class="text-lg font-semibold">@card.Answer</p>
-                                @if (!string.IsNullOrWhiteSpace(card.Example))
-                                {
-                                    <p class="text-sm text-text-muted">@card.Example</p>
-                                }
                             </div>
 
                             <div class="flex flex-col gap-fl-2">
@@ -123,6 +125,7 @@
     private IReadOnlyList<SrsCard> _cards = [];
     private LoadStatus _status = LoadStatus.Loading;
     private string? _error;
+    private int _dueCount;
     private int? _index;
     private bool _revealed;
     private bool _finished;
@@ -140,6 +143,9 @@
     private int CurrentNumber => (_index ?? 0) + 1;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private static string CardEyebrow(SrsCard card)
+        => string.IsNullOrWhiteSpace(card.TagName) ? "Слово или правило" : card.TagName;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -164,7 +170,7 @@
 
         try
         {
-            var response = await Api.GetJsonAsync<SrsDueResponse>("api/v1/srs/due");
+            var response = await Api.GetJsonAsync<SrsDueResponse>("api/v1/srs/due?limit=50");
             if (response is null)
             {
                 _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
@@ -172,7 +178,8 @@
                 return;
             }
 
-            _cards = response.Cards;
+            _cards = response.Items;
+            _dueCount = response.DueCount;
             _status = LoadStatus.Success;
         }
         catch (ApiException ex)
@@ -220,8 +227,9 @@
 
         try
         {
-            var response = await Api.PostJsonAsync<SrsReviewRequest, SrsReviewResponse>(
-                $"api/v1/srs/{card.CardId}/review",
+            // Ответ — обновлённая карточка; клиент расписание не пересчитывает.
+            var response = await Api.PostJsonAsync<SrsReviewRequest, SrsCard>(
+                $"api/v1/srs/{card.Id}/review",
                 new SrsReviewRequest(rating));
 
             if (response is null)

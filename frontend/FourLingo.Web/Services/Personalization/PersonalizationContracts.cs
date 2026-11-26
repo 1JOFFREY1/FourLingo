@@ -1,32 +1,35 @@
 namespace FourLingo.Web.Services.Personalization;
 
-public sealed record RecommendationsResponse(IReadOnlyList<RecommendationItem> Recommendations);
+// Контракт: docs/API_PERSONALIZATION.md §4–5.
+
+public sealed record RecommendationsResponse(
+    IReadOnlyList<RecommendationItem> Items,
+    string? Message);
 
 public sealed record RecommendationItem(
-    string TopicCode,
-    string TopicName,
+    string TagCode,
+    string TagName,
     int AccuracyPercent,
     int AnsweredCount,
     string Reason,
-    IReadOnlyList<RecommendationLink> Links);
+    Guid? SuggestedLessonId,
+    Guid? SuggestedExerciseId);
 
-public sealed record RecommendationLink(string Title, string Url);
-
-public sealed record SrsDueResponse(IReadOnlyList<SrsCard> Cards);
+public sealed record SrsDueResponse(
+    int DueCount,
+    IReadOnlyList<SrsCard> Items);
 
 public sealed record SrsCard(
-    Guid CardId,
+    Guid Id,
+    string TagCode,
+    string TagName,
     string Prompt,
     string Answer,
-    string? Example);
-
-/// <summary>Оценка SM-2: again, hard, good, easy.</summary>
-public sealed record SrsReviewRequest(string Rating);
-
-public sealed record SrsReviewResponse(
-    Guid CardId,
-    string Rating,
-    int Repetitions,
     double Ease,
     int IntervalDays,
-    DateTimeOffset NextReviewAt);
+    int Repetitions,
+    DateTimeOffset NextReviewAtUtc,
+    DateTimeOffset? LastReviewedAtUtc);
+
+/// <summary>Оценка SM-2: again, hard, good, easy.</summary>
+public sealed record SrsReviewRequest(string Grade);
