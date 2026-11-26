@@ -408,6 +408,66 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
                     b.ToTable("XpEvents", (string)null);
                 });
 
+            modelBuilder.Entity("FourLingo.Domain.Srs.SrsCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Ease")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("IntervalDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("LastReviewedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("NextReviewAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Repetitions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("SourceExerciseId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "NextReviewAtUtc");
+
+                    b.HasIndex("UserId", "SourceExerciseId")
+                        .IsUnique();
+
+                    b.ToTable("SrsCards", (string)null);
+                });
+
             modelBuilder.Entity("FourLingo.Domain.Users.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -786,6 +846,15 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("FourLingo.Domain.Progress.XpEvent", b =>
+                {
+                    b.HasOne("FourLingo.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FourLingo.Domain.Srs.SrsCard", b =>
                 {
                     b.HasOne("FourLingo.Infrastructure.Identity.AppUser", null)
                         .WithMany()

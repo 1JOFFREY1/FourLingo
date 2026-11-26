@@ -1,6 +1,7 @@
 using FourLingo.Domain.Content;
 using FourLingo.Domain.Placement;
 using FourLingo.Domain.Progress;
+using FourLingo.Domain.Srs;
 using FourLingo.Domain.Users;
 using FourLingo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -39,6 +40,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Streak> Streaks => Set<Streak>();
 
     public DbSet<PlacementTestResult> PlacementTestResults => Set<PlacementTestResult>();
+
+    public DbSet<SrsCard> SrsCards => Set<SrsCard>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

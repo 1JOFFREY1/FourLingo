@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FourLingo.Application.Content;
 using FourLingo.Application.Progress;
+using FourLingo.Application.Srs;
 using FourLingo.Domain.Content;
 using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Persistence;
@@ -12,7 +13,8 @@ public sealed class ContentAttemptService(
     AppDbContext dbContext,
     TimeProvider timeProvider,
     ContentOptions options,
-    IProgressAccrualService progressAccrual)
+    IProgressAccrualService progressAccrual,
+    ISrsService srs)
     : IContentAttemptService
 {
     public async Task<ContentResult<StartAttemptResponse>> StartAttemptAsync(
@@ -222,7 +224,10 @@ public sealed class ContentAttemptService(
         Guid attemptId,
         CancellationToken cancellationToken = default)
     {
-        var attempt = await FindOwnedAttemptAsync(userId, attemptId, cancellationToken);
+        var attempt = await FindOwnedAttemptWithContentAsync(
+            userId,
+            attemptId,
+            cancellationToken);
         if (attempt is null)
         {
             return ContentResult<CompleteAttemptResponse>.Failure(
@@ -345,6 +350,31 @@ public sealed class ContentAttemptService(
                     cancellationToken);
         }
 
+        // §4.1: cards are created in the same transaction as XP, from the
+        // exercises that were actually answered. Unanswered exercises produce
+        // no card, so partial answers cannot farm the queue.
+        var answeredExercises = exerciseAttempts
+            .Where(item => item.IsCorrect is not null)
+            .Select(item => new SrsExerciseContent(
+                item.ExerciseId,
+                item.Exercise.Prompt,
+                item.IsCorrect == true,
+                item.Exercise.AnswerKeyJson,
+                item.Exercise.Options
+                    .Select(option => new SrsOptionContent(option.Text, option.IsCorrect))
+                    .ToList(),
+                item.Exercise.Tags
+                    .Select(tag => new SrsTagContent(tag.TopicTag.Code, tag.TopicTag.Name))
+                    .ToList()))
+            .ToList();
+
+        await srs.CreateForCompletedAttemptAsync(
+            userId,
+            attemptId,
+            answeredExercises,
+            completedAt,
+            cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         var results = exerciseAttempts
@@ -372,6 +402,27 @@ public sealed class ContentAttemptService(
         CancellationToken cancellationToken) =>
         dbContext.LessonAttempts
             .Include(attempt => attempt.ExerciseAttempts)
+            .SingleOrDefaultAsync(
+                attempt => attempt.Id == attemptId && attempt.UserId == userId,
+                cancellationToken);
+
+    /// <summary>
+    /// Completion additionally needs the prompt, the options, the answer key and
+    /// the tags of every exercise to build SRS cards (§4.1). The answer path
+    /// keeps the lighter <see cref="FindOwnedAttemptAsync"/>.
+    /// </summary>
+    private Task<LessonAttempt?> FindOwnedAttemptWithContentAsync(
+        Guid userId,
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        dbContext.LessonAttempts
+            .Include(attempt => attempt.ExerciseAttempts)
+                .ThenInclude(exerciseAttempt => exerciseAttempt.Exercise)
+                    .ThenInclude(exercise => exercise.Options)
+            .Include(attempt => attempt.ExerciseAttempts)
+                .ThenInclude(exerciseAttempt => exerciseAttempt.Exercise)
+                    .ThenInclude(exercise => exercise.Tags)
+                        .ThenInclude(tag => tag.TopicTag)
             .SingleOrDefaultAsync(
                 attempt => attempt.Id == attemptId && attempt.UserId == userId,
                 cancellationToken);
