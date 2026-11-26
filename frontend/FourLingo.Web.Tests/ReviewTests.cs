@@ -18,17 +18,26 @@ public sealed class ReviewTests : BunitContext
         Services.AddSingleton<IApiClient>(_api);
     }
 
-    private static SrsCard Card(string prompt, string answer, string? example = null)
-        => new(Guid.NewGuid(), prompt, answer, example);
+    private static SrsCard Card(string prompt, string answer)
+        => new(
+            Guid.NewGuid(),
+            "greetings",
+            "Приветствия",
+            prompt,
+            answer,
+            Ease: 2.5,
+            IntervalDays: 1,
+            Repetitions: 0,
+            NextReviewAtUtc: DateTimeOffset.UtcNow,
+            LastReviewedAtUtc: null);
 
     private static RecommendationItem Item(
-        string topicCode = "greetings",
-        string topicName = "Приветствия",
+        string tagCode = "greetings",
+        string tagName = "Приветствия",
         int accuracy = 40,
         int answered = 5,
-        string reason = "Точность ниже 60% — тема стоит повторения.",
-        params RecommendationLink[] links)
-        => new(topicCode, topicName, accuracy, answered, reason, links);
+        string reason = "Точность ниже 60% — тема стоит повторения.")
+        => new(tagCode, tagName, accuracy, answered, reason, SuggestedLessonId: null, SuggestedExerciseId: null);
 
     [Fact]
     public void Recommendations_Loading_ShowsStatus()
@@ -40,7 +49,7 @@ public sealed class ReviewTests : BunitContext
 
         Assert.Contains("Загружаем рекомендации", section.Markup);
 
-        pending.SetResult(new RecommendationsResponse([Item()]));
+        pending.SetResult(new RecommendationsResponse([Item()], Message: null));
 
         section.WaitForAssertion(() => Assert.Contains("Приветствия", section.Markup));
     }
@@ -50,9 +59,10 @@ public sealed class ReviewTests : BunitContext
     {
         _api.GetJsonHandler = _ => new RecommendationsResponse(
         [
-            Item(topicCode: "greetings", topicName: "Приветствия", accuracy: 40, answered: 5),
-            Item(topicCode: "polite", topicName: "Вежливые формы", accuracy: 55, answered: 9)
-        ]);
+            Item(tagCode: "greetings", tagName: "Приветствия", accuracy: 40, answered: 5),
+            Item(tagCode: "polite_forms", tagName: "Вежливые формы", accuracy: 55, answered: 9)
+        ],
+        Message: null);
 
         var section = Render<RecommendationsSection>();
 
@@ -68,39 +78,31 @@ public sealed class ReviewTests : BunitContext
     }
 
     [Fact]
-    public void Recommendations_OnlyRendersSafeLinks()
+    public void Recommendations_Empty_ShowsDefaultEmptyState()
     {
-        _api.GetJsonHandler = _ => new RecommendationsResponse(
-        [
-            Item(links:
-            [
-                new RecommendationLink("Безопасная", "/courses/ok"),
-                new RecommendationLink("Протокол-относительная", "//evil.example"),
-                new RecommendationLink("Внешняя", "https://evil.example"),
-                new RecommendationLink("Обратный слэш", "/courses\\evil")
-            ])
-        ]);
-
-        var section = Render<RecommendationsSection>();
-
-        section.WaitForAssertion(() => Assert.Contains("Безопасная", section.Markup));
-
-        var hrefs = section.FindAll("a").Select(a => a.GetAttribute("href")).ToArray();
-        Assert.Equal(["/courses/ok"], hrefs);
-    }
-
-    [Fact]
-    public void Recommendations_Empty_ShowsEmptyState()
-    {
-        _api.GetJsonHandler = _ => new RecommendationsResponse([]);
+        _api.GetJsonHandler = _ => new RecommendationsResponse([], Message: null);
 
         var section = Render<RecommendationsSection>();
 
         section.WaitForAssertion(() =>
         {
             Assert.Contains("Рекомендаций пока нет", section.Markup);
+            Assert.Contains("Пройдите уроки", section.Markup);
             Assert.Contains("Открыть каталог", section.Markup);
         });
+    }
+
+    [Fact]
+    public void Recommendations_Empty_UsesServerMessage()
+    {
+        _api.GetJsonHandler = _ => new RecommendationsResponse(
+            [],
+            Message: "Пройдите уроки — здесь появятся рекомендации");
+
+        var section = Render<RecommendationsSection>();
+
+        section.WaitForAssertion(() =>
+            Assert.Contains("Пройдите уроки — здесь появятся рекомендации", section.Markup));
     }
 
     [Fact]
@@ -119,7 +121,9 @@ public sealed class ReviewTests : BunitContext
             Assert.Contains("Повторить", section.Markup);
         });
 
-        _api.GetJsonHandler = _ => new RecommendationsResponse([Item(topicName: "Вежливые формы")]);
+        _api.GetJsonHandler = _ => new RecommendationsResponse(
+            [Item(tagName: "Вежливые формы")],
+            Message: null);
 
         section.FindAll("button")
             .Single(button => button.TextContent.Trim() == "Повторить")
@@ -142,7 +146,9 @@ public sealed class ReviewTests : BunitContext
     [Fact]
     public void Srs_Queue_ShowsCountAndStartButton()
     {
-        _api.GetJsonHandler = _ => new SrsDueResponse([Card("good morning", "доброе утро"), Card("goodbye", "до свидания")]);
+        _api.GetJsonHandler = _ => new SrsDueResponse(
+            2,
+            [Card("good morning", "доброе утро"), Card("goodbye", "до свидания")]);
 
         var section = Render<SrsReviewSection>();
 
@@ -156,7 +162,7 @@ public sealed class ReviewTests : BunitContext
     [Fact]
     public void Srs_Empty_ShowsEmptyState()
     {
-        _api.GetJsonHandler = _ => new SrsDueResponse([]);
+        _api.GetJsonHandler = _ => new SrsDueResponse(0, []);
 
         var section = Render<SrsReviewSection>();
 
@@ -180,7 +186,7 @@ public sealed class ReviewTests : BunitContext
             Assert.Contains("Не удалось связаться с сервером", section.Markup);
         });
 
-        _api.GetJsonHandler = _ => new SrsDueResponse([Card("goodbye", "до свидания")]);
+        _api.GetJsonHandler = _ => new SrsDueResponse(1, [Card("goodbye", "до свидания")]);
 
         section.FindAll("button")
             .Single(button => button.TextContent.Trim() == "Повторить")
@@ -192,15 +198,15 @@ public sealed class ReviewTests : BunitContext
     [Fact]
     public void Srs_Session_RevealsAnswersAndRatesAllCards()
     {
-        var first = Card("good morning", "доброе утро", "Good morning!");
+        var first = Card("good morning", "доброе утро");
         var second = Card("goodbye", "до свидания");
-        _api.GetJsonHandler = _ => new SrsDueResponse([first, second]);
+        _api.GetJsonHandler = _ => new SrsDueResponse(5, [first, second]);
 
-        var posts = new List<(string Url, string Rating)>();
+        var grades = new List<(string Url, string Grade)>();
         _api.PostJsonHandler = (url, body) =>
         {
-            posts.Add((url, ((SrsReviewRequest)body!).Rating));
-            return Task.FromResult<object?>(ReviewResponse());
+            grades.Add((url, ((SrsReviewRequest)body!).Grade));
+            return Task.FromResult<object?>(Card("updated", "обновлено"));
         };
 
         var section = Render<SrsReviewSection>();
@@ -215,11 +221,7 @@ public sealed class ReviewTests : BunitContext
         });
 
         Click(section, "Показать ответ");
-        section.WaitForAssertion(() =>
-        {
-            Assert.Contains("доброе утро", section.Markup);
-            Assert.Contains("Good morning!", section.Markup);
-        });
+        section.WaitForAssertion(() => Assert.Contains("доброе утро", section.Markup));
 
         Click(section, "Хорошо");
         section.WaitForAssertion(() =>
@@ -236,20 +238,21 @@ public sealed class ReviewTests : BunitContext
         {
             Assert.Contains("Карточки на сегодня повторены", section.Markup);
             Assert.Contains("2 карточки — готово", section.Markup);
+            Assert.Contains("3 карточки ещё в очереди", section.Markup);
         });
 
         Assert.Equal(
             [
-                ($"api/v1/srs/{first.CardId}/review", "good"),
-                ($"api/v1/srs/{second.CardId}/review", "again")
+                ($"api/v1/srs/{first.Id}/review", "good"),
+                ($"api/v1/srs/{second.Id}/review", "again")
             ],
-            posts);
+            grades);
     }
 
     [Fact]
     public void Srs_RatingError_KeepsCardAndOffersReload()
     {
-        _api.GetJsonHandler = _ => new SrsDueResponse([Card("good morning", "доброе утро")]);
+        _api.GetJsonHandler = _ => new SrsDueResponse(1, [Card("good morning", "доброе утро")]);
         _api.PostJsonHandler = (_, _) => throw new ApiException(
             "Ошибка сохранения",
             HttpStatusCode.InternalServerError,
@@ -273,7 +276,7 @@ public sealed class ReviewTests : BunitContext
             Assert.Contains("доброе утро", section.Markup);
         });
 
-        _api.PostJsonHandler = (_, _) => Task.FromResult<object?>(ReviewResponse());
+        _api.PostJsonHandler = (_, _) => Task.FromResult<object?>(Card("updated", "обновлено"));
 
         Click(section, "Обновить очередь");
         section.WaitForAssertion(() =>
@@ -282,9 +285,6 @@ public sealed class ReviewTests : BunitContext
             Assert.Contains("Начать повторение", section.Markup);
         });
     }
-
-    private static SrsReviewResponse ReviewResponse()
-        => new(Guid.NewGuid(), "good", 1, 2.5, 1, DateTimeOffset.UtcNow.AddDays(1));
 
     private static void Click(IRenderedComponent<SrsReviewSection> section, string label)
         => section.FindAll("button")
