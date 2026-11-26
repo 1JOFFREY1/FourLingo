@@ -57,3 +57,6 @@ public sealed record TopicAccuracy(
     int CorrectCount,
     int AccuracyPercent,
     bool Weak);
+
+/// <summary>Смена дневной цели: PUT /api/v1/progress/daily-goal (§9.8).</summary>
+public sealed record SetDailyGoalRequest(int TargetXp);
