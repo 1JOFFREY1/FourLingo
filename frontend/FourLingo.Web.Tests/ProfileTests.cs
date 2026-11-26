@@ -3,6 +3,7 @@ using Bunit;
 using FourLingo.Web.Pages;
 using FourLingo.Web.Services;
 using FourLingo.Web.Services.Auth;
+using FourLingo.Web.Services.Progress;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -27,7 +28,6 @@ public sealed class ProfileTests : BunitContext
     private static UserProfile Profile(
         string displayName = "Анна",
         string? timeZone = "Europe/Minsk",
-        int dailyGoalXp = 50,
         int level = 1)
         => new(
             Guid.NewGuid(),
@@ -35,17 +35,40 @@ public sealed class ProfileTests : BunitContext
             displayName,
             StudentRoles,
             timeZone,
-            dailyGoalXp,
             level,
             EmailConfirmed: true,
             DateTimeOffset.UtcNow);
+
+    private static ProgressSummary Summary(
+        int totalXp = 1240,
+        int level = 5,
+        int nextLevelXp = 1500,
+        int levelProgressPercent = 43,
+        int streakCurrent = 7,
+        int streakBest = 12,
+        int targetXp = 50,
+        int todayXp = 30,
+        bool goalMet = false)
+        => new(
+            totalXp,
+            level,
+            nextLevelXp,
+            levelProgressPercent,
+            new StreakInfo(streakCurrent, streakBest, 0),
+            new DailyGoalInfo(targetXp, todayXp, goalMet),
+            LessonsCompletedCount: 4,
+            OverallAccuracyPercent: 79);
+
+    private void UseProfile(UserProfile profile)
+        => _api.GetJsonHandler = url =>
+            url.Contains("progress/summary", StringComparison.Ordinal) ? Summary() : profile;
 
     private string CurrentUri => Services.GetRequiredService<NavigationManager>().Uri;
 
     [Fact]
     public void Load_ShowsProfileDataAndLevel()
     {
-        _api.GetJsonHandler = _ => Profile();
+        UseProfile(Profile());
 
         var page = Render<Profile>();
 
@@ -78,7 +101,7 @@ public sealed class ProfileTests : BunitContext
     public void Save_SendsOnlyChangedFields()
     {
         var profile = Profile();
-        _api.GetJsonHandler = _ => profile;
+        UseProfile(profile);
         _api.PatchJsonHandler = (_, body) =>
         {
             var request = (UpdateProfileRequest)body!;
@@ -90,26 +113,25 @@ public sealed class ProfileTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("anna@example.com", page.Markup));
 
         page.Find("input").Input("Анна Х.");
-        page.Find("form").Submit();
+        page.Find("#profile-form").Submit();
 
         page.WaitForAssertion(() => Assert.Contains("Изменения сохранены", page.Markup));
 
         var request = Assert.IsType<UpdateProfileRequest>(Assert.Single(_api.PatchedRequests));
         Assert.Equal("Анна Х.", request.DisplayName);
         Assert.Null(request.TimeZone);
-        Assert.Null(request.DailyGoalXp);
         Assert.Null(request.Level);
     }
 
     [Fact]
     public void Save_WithoutChanges_DoesNotCallApi()
     {
-        _api.GetJsonHandler = _ => Profile();
+        UseProfile(Profile());
 
         var page = Render<Profile>();
         page.WaitForAssertion(() => Assert.Contains("anna@example.com", page.Markup));
 
-        page.Find("form").Submit();
+        page.Find("#profile-form").Submit();
 
         page.WaitForAssertion(() => Assert.Contains("Изменений нет", page.Markup));
         Assert.Empty(_api.PatchedRequests);
@@ -118,7 +140,7 @@ public sealed class ProfileTests : BunitContext
     [Fact]
     public void SignOut_FinishesLogoutBeforeLeavingTheProtectedRoute()
     {
-        _api.GetJsonHandler = _ => Profile();
+        UseProfile(Profile());
 
         var page = Render<Profile>();
         page.WaitForAssertion(() => Assert.Contains("anna@example.com", page.Markup));
