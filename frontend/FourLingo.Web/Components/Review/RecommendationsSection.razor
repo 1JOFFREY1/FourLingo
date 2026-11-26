@@ -1,0 +1,114 @@
+@namespace FourLingo.Web.Components
+@inject IApiClient Api
+
+<section class="flex flex-col gap-fl-4" aria-labelledby="recommendations-title">
+    <div>
+        <h2 id="recommendations-title" class="text-lg font-semibold">Рекомендации</h2>
+        <p class="mt-fl-1 text-sm text-text-muted">Слабые темы по вашим ответам на уроках.</p>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" />
+                <span>Загружаем рекомендации…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить рекомендации" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _items.Count == 0:
+            <EmptyState Title="Рекомендаций пока нет"
+                        Description="Пройдите уроки — темы, в которых встретились ошибки, появятся здесь.">
+                <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">Открыть каталог</NavLink>
+            </EmptyState>
+            break;
+
+        case LoadStatus.Success:
+            <ul class="grid gap-fl-4 md:grid-cols-2">
+                @foreach (var item in _items)
+                {
+                    <li @key="item.TopicCode">
+                        <Card Eyebrow="Слабая тема" Title="@item.TopicName">
+                            <div class="flex flex-col gap-fl-3">
+                                <div class="flex flex-wrap items-center gap-fl-2">
+                                    <Badge Variant="BadgeVariant.Warning">Точность @item.AccuracyPercent%</Badge>
+                                    <span class="text-sm text-text-muted">@RussianPlural.Format(item.AnsweredCount, "ответ", "ответа", "ответов")</span>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(item.Reason))
+                                {
+                                    <p class="text-sm text-text-muted">@item.Reason</p>
+                                }
+
+                                <ProgressBar Label="@($"Точность по теме: {item.TopicName}")"
+                                             Value="@item.AccuracyPercent"
+                                             Size="ControlSize.Small" />
+
+                                @if (item.Links is { Count: > 0 })
+                                {
+                                    <div class="flex flex-wrap gap-fl-3">
+                                        @foreach (var link in item.Links.Where(IsSafeLink))
+                                        {
+                                            <a href="@link.Url" class="text-sm font-semibold text-brand-600 hover:text-brand-700">@link.Title</a>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </Card>
+                    </li>
+                }
+            </ul>
+            break;
+    }
+</section>
+
+@code {
+    private IReadOnlyList<RecommendationItem> _items = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        try
+        {
+            var response = await Api.GetJsonAsync<RecommendationsResponse>("api/v1/recommendations");
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _items = response.Recommendations;
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    // Ссылки приходят с сервера: пускаем только относительные внутренние адреса.
+    private static bool IsSafeLink(RecommendationLink link)
+        => link.Url.StartsWith('/')
+           && !link.Url.StartsWith("//")
+           && !link.Url.Contains('\\');
+}
