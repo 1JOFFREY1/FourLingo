@@ -1,4 +1,5 @@
 using FourLingo.Application.Ai;
+using FourLingo.Application.Content;
 using FourLingo.Application.Progress;
 using FourLingo.Domain.Conversations;
 using FourLingo.Infrastructure.Persistence;
@@ -78,22 +79,161 @@ public sealed class ConversationSessionService(
                 [ToDto(opening)]));
     }
 
-    public Task<ConversationResponse?> GetAsync(
+    public async Task<ConversationResponse?> GetAsync(
         Guid userId,
         Guid conversationId,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Conversation history is delivered in #79b.");
+        CancellationToken cancellationToken = default)
+    {
+        // The owner is part of the predicate, so a foreign session is
+        // indistinguishable from a missing one (§6.5).
+        var conversation = await dbContext.Conversations
+            .AsNoTracking()
+            .Include(item => item.Messages)
+            .SingleOrDefaultAsync(
+                item => item.Id == conversationId && item.UserId == userId,
+                cancellationToken);
 
-    public Task<ConversationResult<SendMessageResponse>> SendMessageAsync(
+        if (conversation is null)
+        {
+            return null;
+        }
+
+        // §8 п. 8: sequence, not the timestamp, is the history order.
+        var messages = conversation.Messages
+            .OrderBy(message => message.Sequence)
+            .Select(ToDto)
+            .ToList();
+
+        var remaining = await GetMessagesRemainingTodayAsync(userId, cancellationToken);
+
+        return new ConversationResponse(
+            conversation.Id,
+            conversation.ScenarioCode,
+            ResolveTitle(conversation.ScenarioCode),
+            conversation.CreatedAtUtc,
+            ConversationQuota.MessagesPerDay,
+            remaining,
+            messages);
+    }
+
+    public async Task<ConversationResult<SendMessageResponse>> SendMessageAsync(
         Guid userId,
         Guid conversationId,
         string text,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Sending messages is delivered in #79b.");
+        CancellationToken cancellationToken = default)
+    {
+        if (!ConversationTextRules.TryNormalize(text, out var normalized))
+        {
+            return ConversationResult<SendMessageResponse>.Failure(
+                ContentErrorCodes.ValidationError);
+        }
+
+        var conversation = await dbContext.Conversations
+            .Include(item => item.Messages)
+            .SingleOrDefaultAsync(
+                item => item.Id == conversationId && item.UserId == userId,
+                cancellationToken);
+
+        if (conversation is null)
+        {
+            return ConversationResult<SendMessageResponse>.Failure(
+                ConversationErrorCodes.NotFound);
+        }
+
+        // §6.6: the quota is checked before the provider and before any write,
+        // so a rejected message never reaches the model and leaves no trace.
+        var quota = await ReadQuotaAsync(userId, cancellationToken);
+        if (quota.Remaining == 0)
+        {
+            return ConversationResult<SendMessageResponse>.Failure(
+                ConversationErrorCodes.LimitReached,
+                quota.RetryAfterSeconds);
+        }
+
+        var messages = conversation.Messages
+            .OrderBy(message => message.Sequence)
+            .ToList();
+
+        // §6.1: the provider sees at most the last 20 stored messages; the new
+        // user text travels separately in UserText.
+        var history = messages
+            .TakeLast(20)
+            .Select(message => new ConversationHistoryEntry(message.Role, message.Text))
+            .ToList();
+
+        ConversationReply reply;
+        try
+        {
+            reply = await conversationService.ReplyAsync(
+                new ConversationRequest(conversation.ScenarioCode, history, normalized),
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // §6.4: a failed provider must not leave the user message without a
+            // reply. Nothing has been written at this point, so the transaction
+            // below is simply not started.
+            return ConversationResult<SendMessageResponse>.Failure(
+                ConversationErrorCodes.AiUnavailable);
+        }
+
+        var previousMax = messages.Count == 0 ? 0 : messages[^1].Sequence;
+        var createdAt = timeProvider.GetUtcNow();
+
+        var userMessage = new ConversationMessage
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversation.Id,
+            Sequence = previousMax + 1,
+            Role = ConversationRole.User,
+            Text = normalized,
+            CreatedAtUtc = createdAt
+        };
+        var assistantMessage = new ConversationMessage
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversation.Id,
+            Sequence = previousMax + 2,
+            Role = ConversationRole.Assistant,
+            Text = reply.Text,
+            CreatedAtUtc = createdAt
+        };
+
+        // §6.4: the pair is one unit. If the insert fails, neither message is
+        // stored; the user message never remains without its reply.
+        await using (var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken))
+        {
+            // Explicit Add: the parent session is already tracked as Unchanged,
+            // so a pre-set Guid added through its collection would be treated
+            // as an existing row instead of a new one.
+            dbContext.ConversationMessages.AddRange(userMessage, assistantMessage);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        var remaining = await GetMessagesRemainingTodayAsync(userId, cancellationToken);
+
+        return ConversationResult<SendMessageResponse>.Success(
+            new SendMessageResponse(
+                ToDto(userMessage),
+                ToDto(assistantMessage),
+                remaining,
+                remaining == 0));
+    }
 
     public async Task<int> GetMessagesRemainingTodayAsync(
         Guid userId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        (await ReadQuotaAsync(userId, cancellationToken)).Remaining;
+
+    private async Task<QuotaSnapshot> ReadQuotaAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
     {
         var timeZoneId = await dbContext.Users
             .AsNoTracking()
@@ -101,7 +241,8 @@ public sealed class ConversationSessionService(
             .Select(user => user.TimeZoneId)
             .SingleAsync(cancellationToken);
 
-        var today = UserDayClock.LocalDate(timeProvider.GetUtcNow(), timeZoneId);
+        var now = timeProvider.GetUtcNow();
+        var today = UserDayClock.LocalDate(now, timeZoneId);
         var (startUtc, endUtc) = UserDayClock.LocalDayWindow(today, timeZoneId);
 
         // §6.6: user messages of the current local day across all sessions.
@@ -126,8 +267,21 @@ public sealed class ConversationSessionService(
                 endUtc)
             .SingleAsync(cancellationToken);
 
-        return Math.Max(0, ConversationQuota.MessagesPerDay - used);
+        // §6.6: Retry-After points at the next local midnight, which is the
+        // start of the next local-day window.
+        var (nextMidnightUtc, _) = UserDayClock.LocalDayWindow(
+            today.AddDays(1),
+            timeZoneId);
+
+        return new QuotaSnapshot(
+            Math.Max(0, ConversationQuota.MessagesPerDay - used),
+            ConversationQuota.RetryAfterSeconds(now, nextMidnightUtc));
     }
+
+    private static string ResolveTitle(string scenarioCode) =>
+        ConversationScenarios.TryGet(scenarioCode, out var scenario)
+            ? scenario.Title
+            : scenarioCode;
 
     private static ConversationMessageDto ToDto(ConversationMessage message) =>
         new(
@@ -136,4 +290,6 @@ public sealed class ConversationSessionService(
             ConversationRoles.ToCode(message.Role),
             message.Text,
             message.CreatedAtUtc);
+
+    private sealed record QuotaSnapshot(int Remaining, int RetryAfterSeconds);
 }

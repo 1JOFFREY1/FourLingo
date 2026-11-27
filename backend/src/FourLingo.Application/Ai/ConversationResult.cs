@@ -4,15 +4,22 @@ namespace FourLingo.Application.Ai;
 /// <summary>
 /// Outcome of a session operation. <see cref="ErrorCode"/> is one of
 /// <see cref="ConversationErrorCodes"/>; the API maps it to ProblemDetails.
+/// <see cref="RetryAfterSeconds"/> is set only for
+/// <c>conversation_limit_reached</c> (§6.6), so the API does not have to know
+/// the user's local midnight.
 /// </summary>
 public sealed record ConversationResult<T>(
     bool Succeeded,
     T? Value,
-    string? ErrorCode)
+    string? ErrorCode,
+    int? RetryAfterSeconds = null)
     where T : class
 {
     public static ConversationResult<T> Success(T value) => new(true, value, null);
 
-    public static ConversationResult<T> Failure(string errorCode) => new(false, null, errorCode);
+    public static ConversationResult<T> Failure(
+        string errorCode,
+        int? retryAfterSeconds = null) =>
+        new(false, null, errorCode, retryAfterSeconds);
 }
 #pragma warning restore CA1000
