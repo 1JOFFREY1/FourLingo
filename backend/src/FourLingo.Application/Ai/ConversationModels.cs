@@ -59,6 +59,13 @@ public sealed record SendMessageResponse(
     bool LimitReached);
 
 /// <summary>
+/// <c>POST /api/v1/conversations/{id}/messages</c> request (§6.4). The text is
+/// nullable on purpose: a missing or blank value must produce the shared
+/// <c>validation_error</c>, not a model-binding error.
+/// </summary>
+public sealed record SendMessageRequest(string? Text);
+
+/// <summary>
 /// <c>POST /api/v1/conversations</c> request (§6.3). A missing scenario is
 /// rejected with <c>conversation_scenario_invalid</c>, not with the generic
 /// model-state error, so the property is nullable on purpose.
