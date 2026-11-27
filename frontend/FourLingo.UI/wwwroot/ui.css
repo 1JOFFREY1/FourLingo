@@ -591,6 +591,109 @@ video {
   }
 }
 
+/* ---------- Achievements ---------- */
+
+.fl-achievements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fl-space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fl-achievement {
+  align-items: center;
+  background: var(--fl-color-surface);
+  border: 1px solid var(--fl-color-border);
+  border-radius: var(--fl-radius-lg);
+  box-shadow: var(--fl-shadow-sm);
+  display: grid;
+  gap: var(--fl-space-4);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: var(--fl-space-4);
+}
+
+.fl-achievement--earned {
+  border-color: var(--fl-color-success-strong);
+}
+
+.fl-achievement--locked {
+  background: var(--fl-color-surface-muted);
+  box-shadow: none;
+  color: var(--fl-color-locked-text);
+}
+
+.fl-achievement__icon {
+  align-items: center;
+  background: var(--fl-color-brand-50);
+  border-radius: var(--fl-radius-full);
+  color: var(--fl-color-brand-700);
+  display: flex;
+  height: var(--fl-space-12);
+  justify-content: center;
+  width: var(--fl-space-12);
+}
+
+.fl-achievement__icon svg {
+  height: var(--fl-space-6);
+  width: var(--fl-space-6);
+}
+
+.fl-achievement--earned .fl-achievement__icon {
+  background: var(--fl-color-success);
+  color: var(--fl-color-success-strong);
+}
+
+.fl-achievement--locked .fl-achievement__icon {
+  background: var(--fl-color-locked);
+  color: var(--fl-color-locked-text);
+}
+
+.fl-achievement__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fl-space-1);
+  min-width: 0;
+}
+
+.fl-achievement__title {
+  font-size: var(--fl-font-size-md);
+  font-weight: var(--fl-font-weight-semibold);
+  line-height: var(--fl-line-height-tight);
+}
+
+.fl-achievement__description {
+  color: var(--fl-color-text-muted);
+  font-size: var(--fl-font-size-sm);
+}
+
+.fl-achievement__date {
+  color: var(--fl-color-text-subtle);
+  font-size: var(--fl-font-size-xs);
+}
+
+.fl-achievement--locked .fl-achievement__description,
+.fl-achievement--locked .fl-achievement__date {
+  color: var(--fl-color-locked-text);
+}
+
+.fl-achievement > .fl-badge {
+  align-self: center;
+}
+
+@media (max-width: 30rem) {
+  .fl-achievement {
+    gap: var(--fl-space-3);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .fl-achievement > .fl-badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 /* ---------- Alert / Toast ---------- */
 
 .fl-alert {
