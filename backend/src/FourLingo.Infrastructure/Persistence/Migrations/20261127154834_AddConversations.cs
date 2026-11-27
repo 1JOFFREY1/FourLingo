@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
+#pragma warning disable CA1861 // EF migration scaffolding emits constant column arrays.
+
 namespace FourLingo.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
