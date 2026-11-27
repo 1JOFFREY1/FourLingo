@@ -198,8 +198,9 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
                     answeredCount,
                     correctCount,
                     accuracyPercent,
-                    // §8: below the passing score, with enough answers to matter.
-                    answeredCount >= 5 && accuracyPercent < 60);
+                    // §8: the shared rule, not a copy of it — recommendations
+                    // read the same flag and must never disagree.
+                    TopicWeaknessRules.IsWeak(answeredCount, accuracyPercent));
             })
             // Weak first (§9.7), code as a deterministic tie-breaker.
             .OrderBy(topic => topic.AccuracyPercent)
