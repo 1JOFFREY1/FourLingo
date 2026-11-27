@@ -1,4 +1,5 @@
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Conversations;
 using FourLingo.Domain.Placement;
 using FourLingo.Domain.Progress;
 using FourLingo.Domain.Srs;
@@ -42,6 +43,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<PlacementTestResult> PlacementTestResults => Set<PlacementTestResult>();
 
     public DbSet<SrsCard> SrsCards => Set<SrsCard>();
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
