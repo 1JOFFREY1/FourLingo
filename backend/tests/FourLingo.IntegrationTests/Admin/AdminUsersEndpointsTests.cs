@@ -145,7 +145,12 @@ public sealed class AdminUsersEndpointsTests
         Assert.Equal(
             tiedIds,
             second.Items.Select(item => item.Id));
-        Assert.Equal(Roles.Admin, second.Items[0].Role);
+        Assert.Equal(
+            Roles.Admin,
+            second.Items.Single(item => item.Id == admin.Id).Role);
+        Assert.Equal(
+            Roles.Student,
+            second.Items.Single(item => item.Id == oldest.Id).Role);
 
         var beyondLast = await GetPageAsync(
             client,
