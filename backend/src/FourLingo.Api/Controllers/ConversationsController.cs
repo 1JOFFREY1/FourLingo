@@ -110,7 +110,10 @@ public sealed class ConversationsController(IConversationSessionService conversa
 
         if (!result.Succeeded)
         {
-            return ConversationProblem(result.ErrorCode, result.RetryAfterSeconds);
+            return ConversationProblem(
+                result.ErrorCode,
+                result.RetryAfterSeconds,
+                result.UsedMessages);
         }
 
         return Ok(result.Value!);
@@ -118,7 +121,8 @@ public sealed class ConversationsController(IConversationSessionService conversa
 
     private IActionResult ConversationProblem(
         string? errorCode,
-        int? retryAfterSeconds) =>
+        int? retryAfterSeconds,
+        int? usedMessages) =>
         errorCode switch
         {
             ConversationErrorCodes.NotFound => ApiProblem(
@@ -130,7 +134,7 @@ public sealed class ConversationsController(IConversationSessionService conversa
                     HttpContext,
                     StatusCodes.Status429TooManyRequests,
                     ConversationErrorCodes.LimitReached,
-                    $"Дневной лимит сообщений исчерпан: {ConversationQuota.MessagesPerDay} из {ConversationQuota.MessagesPerDay}",
+                    $"Дневной лимит сообщений исчерпан: {usedMessages ?? ConversationQuota.MessagesPerDay} из {ConversationQuota.MessagesPerDay}",
                     retryAfterSeconds ?? 1),
             ConversationErrorCodes.AiUnavailable => ApiProblem(
                 StatusCodes.Status503ServiceUnavailable,
