@@ -21,10 +21,26 @@ public abstract class AdminControllerBase : ApiControllerBase
             StatusCodes.Status404NotFound,
             AdminErrorCodes.ModuleNotFound,
             "Модуль не найден."),
+        ContentErrorCodes.LessonNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            ContentErrorCodes.LessonNotFound,
+            "Урок не найден."),
+        ContentErrorCodes.ExerciseNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            ContentErrorCodes.ExerciseNotFound,
+            "Упражнение не найдено."),
+        AdminErrorCodes.TopicTagNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            AdminErrorCodes.TopicTagNotFound,
+            "Тег не найден."),
         AdminErrorCodes.OrderConflict => ApiProblem(
             StatusCodes.Status409Conflict,
             AdminErrorCodes.OrderConflict,
             "Порядок уже занят в рамках родителя."),
+        AdminErrorCodes.TagCodeTaken => ApiProblem(
+            StatusCodes.Status409Conflict,
+            AdminErrorCodes.TagCodeTaken,
+            "Код тега уже занят."),
         AdminErrorCodes.ContentInUse => ApiProblem(
             StatusCodes.Status409Conflict,
             AdminErrorCodes.ContentInUse,
