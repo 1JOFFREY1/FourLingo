@@ -1070,7 +1070,7 @@ public sealed class AdminContentService(AppDbContext dbContext) : IAdminContentS
         string? prompt,
         string? answerKeyJson,
         IReadOnlyList<ExerciseOptionRequest>? options,
-        ICollection<ExerciseOption> newOptions)
+        List<ExerciseOption> newOptions)
     {
         exercise.Prompt = Normalize(prompt);
 

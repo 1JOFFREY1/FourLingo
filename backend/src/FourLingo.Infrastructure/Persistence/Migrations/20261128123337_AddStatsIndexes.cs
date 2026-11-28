@@ -22,7 +22,9 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_LessonAttempts_LessonId_CompletedAtUtc",
                 table: "LessonAttempts",
+#pragma warning disable CA1861 // EF-generated: the array is consumed once, when the migration runs.
                 columns: new[] { "LessonId", "CompletedAtUtc" });
+#pragma warning restore CA1861
 
             migrationBuilder.CreateIndex(
                 name: "IX_LessonAttempts_StartedAtUtc",
