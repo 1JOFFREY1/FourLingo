@@ -3,6 +3,7 @@ using FourLingo.Application.Content;
 using FourLingo.Application.Progress;
 using FourLingo.Domain.Conversations;
 using FourLingo.Infrastructure.Persistence;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Conversations;
@@ -147,7 +148,8 @@ public sealed class ConversationSessionService(
         {
             return ConversationResult<SendMessageResponse>.Failure(
                 ConversationErrorCodes.LimitReached,
-                quota.RetryAfterSeconds);
+                quota.RetryAfterSeconds,
+                quota.UsedMessages);
         }
 
         var messages = conversation.Messages
@@ -184,37 +186,49 @@ public sealed class ConversationSessionService(
         var previousMax = messages.Count == 0 ? 0 : messages[^1].Sequence;
         var createdAt = timeProvider.GetUtcNow();
 
-        var userMessage = new ConversationMessage
-        {
-            Id = Guid.NewGuid(),
-            ConversationId = conversation.Id,
-            Sequence = previousMax + 1,
-            Role = ConversationRole.User,
-            Text = normalized,
-            CreatedAtUtc = createdAt
-        };
-        var assistantMessage = new ConversationMessage
-        {
-            Id = Guid.NewGuid(),
-            ConversationId = conversation.Id,
-            Sequence = previousMax + 2,
-            Role = ConversationRole.Assistant,
-            Text = reply.Text,
-            CreatedAtUtc = createdAt
-        };
+        // §8 п. 8: sequence is a per-session counter, not a timestamp. Two
+        // parallel sends read the same max, so the pair write is retried on the
+        // unique (ConversationId, Sequence) violation instead of surfacing a
+        // 500 (backend review C2). The provider reply is already valid and is
+        // reused: only the sequence numbers are recomputed.
+        const int writeAttempts = 3;
+        (ConversationMessage UserMessage, ConversationMessage AssistantMessage) pair;
 
-        // §6.4: the pair is one unit. If the insert fails, neither message is
-        // stored; the user message never remains without its reply.
-        await using (var transaction = await dbContext.Database.BeginTransactionAsync(
-            cancellationToken))
+        for (var attempt = 1; ; attempt++)
         {
-            // Explicit Add: the parent session is already tracked as Unchanged,
-            // so a pre-set Guid added through its collection would be treated
-            // as an existing row instead of a new one.
-            dbContext.ConversationMessages.AddRange(userMessage, assistantMessage);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            pair = CreateMessagePair(
+                conversation.Id,
+                previousMax,
+                normalized,
+                reply.Text,
+                createdAt);
+
+            if (attempt == writeAttempts)
+            {
+                // Last resort: an exhausted race is a system problem, not an
+                // AI failure, so the real DbUpdateException surfaces as an
+                // honest 500. Masking it as ai_unavailable would misreport the
+                // cause and the client would retry against the same race.
+                await SaveMessagesPairAsync(
+                    pair.UserMessage,
+                    pair.AssistantMessage,
+                    cancellationToken);
+                break;
+            }
+
+            if (await TrySaveMessagesPairAsync(
+                pair.UserMessage,
+                pair.AssistantMessage,
+                cancellationToken))
+            {
+                break;
+            }
+
+            previousMax = await ReadMaxSequenceAsync(conversation.Id, cancellationToken);
         }
+
+        var userMessage = pair.UserMessage;
+        var assistantMessage = pair.AssistantMessage;
 
         var remaining = await GetMessagesRemainingTodayAsync(userId, cancellationToken);
 
@@ -274,9 +288,106 @@ public sealed class ConversationSessionService(
             timeZoneId);
 
         return new QuotaSnapshot(
+            used,
             Math.Max(0, ConversationQuota.MessagesPerDay - used),
             ConversationQuota.RetryAfterSeconds(now, nextMidnightUtc));
     }
+
+    private static (ConversationMessage UserMessage, ConversationMessage AssistantMessage)
+        CreateMessagePair(
+            Guid conversationId,
+            int previousMax,
+            string userText,
+            string assistantText,
+            DateTimeOffset createdAt)
+    {
+        var userMessage = new ConversationMessage
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversationId,
+            Sequence = previousMax + 1,
+            Role = ConversationRole.User,
+            Text = userText,
+            CreatedAtUtc = createdAt
+        };
+        var assistantMessage = new ConversationMessage
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversationId,
+            Sequence = previousMax + 2,
+            Role = ConversationRole.Assistant,
+            Text = assistantText,
+            CreatedAtUtc = createdAt
+        };
+
+        return (userMessage, assistantMessage);
+    }
+
+    /// <summary>
+    /// Writes the user/assistant pair as one unit. Returns <c>false</c> when the
+    /// database rejects it with a UNIQUE constraint violation — the documented
+    /// race on <c>(ConversationId, Sequence)</c> — and detaches both entities so
+    /// the caller can rebuild the pair and retry. Other failures propagate.
+    /// </summary>
+    private async Task<bool> TrySaveMessagesPairAsync(
+        ConversationMessage userMessage,
+        ConversationMessage assistantMessage,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SaveMessagesPairAsync(userMessage, assistantMessage, cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            // A failed insert leaves both rows Added. Detach them before the
+            // retry: the pair is rebuilt with fresh Guids and sequences, and
+            // the losing rows must not stay tracked.
+            dbContext.Entry(userMessage).State = EntityState.Detached;
+            dbContext.Entry(assistantMessage).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    private async Task SaveMessagesPairAsync(
+        ConversationMessage userMessage,
+        ConversationMessage assistantMessage,
+        CancellationToken cancellationToken)
+    {
+        // §6.4: the pair is one unit. If the insert fails, neither message is
+        // stored; the user message never remains without its reply.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken);
+
+        // Explicit Add: the parent session is already tracked as Unchanged, so
+        // a pre-set Guid added through its collection would be treated as an
+        // existing row instead of a new one.
+        dbContext.ConversationMessages.AddRange(userMessage, assistantMessage);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Current max sequence of the session, read narrowly after a lost race so
+    /// the retry continues from what is actually stored.
+    /// </summary>
+    private async Task<int> ReadMaxSequenceAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken) =>
+        await dbContext.ConversationMessages
+            .AsNoTracking()
+            .Where(message => message.ConversationId == conversationId)
+            .MaxAsync(message => (int?)message.Sequence, cancellationToken) ?? 0;
+
+    // Same predicate as ProgressAccrualService, StreakService and SrsService.
+    // Lifting it into Persistence would touch those three files, so the shared
+    // helper is left to the dedup follow-up slice.
+    private static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is SqliteException sqlite &&
+        sqlite.SqliteErrorCode == 19 &&
+        (sqlite.SqliteExtendedErrorCode == 2067 ||
+         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 
     private static string ResolveTitle(string scenarioCode) =>
         ConversationScenarios.TryGet(scenarioCode, out var scenario)
@@ -291,5 +402,8 @@ public sealed class ConversationSessionService(
             message.Text,
             message.CreatedAtUtc);
 
-    private sealed record QuotaSnapshot(int Remaining, int RetryAfterSeconds);
+    private sealed record QuotaSnapshot(
+        int UsedMessages,
+        int Remaining,
+        int RetryAfterSeconds);
 }

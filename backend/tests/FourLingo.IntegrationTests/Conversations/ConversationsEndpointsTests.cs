@@ -377,6 +377,78 @@ public sealed class ConversationsEndpointsTests
                 message.Text == "Hello"));
     }
 
+    [Fact]
+    public async Task ParallelMessagesAreStoredAsConsecutiveUniquePairs()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (_, token) = await RegisterStudentAsync(factory, client);
+        var conversation = await CreateConversationAsync(client, token);
+
+        // Both requests read the same history max before either writes. The
+        // unique (ConversationId, Sequence) index rejects the loser's pair, so
+        // it re-reads the max and retries instead of returning 500 (C2).
+        var responses = await Task.WhenAll(
+            SendMessageAsync(client, token, conversation.Id, "A coffee, please."),
+            SendMessageAsync(client, token, conversation.Id, "And a croissant."));
+
+        Assert.All(
+            responses,
+            response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+
+        var bodies = new List<SendMessageResponse>();
+        foreach (var response in responses)
+        {
+            var body = await response.Content
+                .ReadFromJsonAsync<SendMessageResponse>(JsonOptions);
+            Assert.NotNull(body);
+            bodies.Add(body);
+        }
+
+        // Both pairs are stored, so the quota is spent twice. Which response
+        // observes 49 and which observes 48 is not fixed by the race.
+        Assert.Equal(
+            [ConversationQuota.MessagesPerDay - 1, ConversationQuota.MessagesPerDay - 2],
+            bodies
+                .Select(body => body.MessagesRemainingToday)
+                .OrderByDescending(remaining => remaining));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await dbContext.ConversationMessages
+                .AsNoTracking()
+                .Where(message => message.ConversationId == conversation.Id)
+                .OrderBy(message => message.Sequence)
+                .ToListAsync();
+
+            Assert.Equal(5, stored.Count);
+            Assert.Equal([1, 2, 3, 4, 5], stored.Select(message => message.Sequence));
+            Assert.Equal(
+                [
+                    ConversationRole.Assistant,
+                    ConversationRole.User,
+                    ConversationRole.Assistant,
+                    ConversationRole.User,
+                    ConversationRole.Assistant
+                ],
+                stored.Select(message => message.Role));
+        }
+
+        var historyResponse = await GetConversationAsync(client, token, conversation.Id);
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+
+        var history = await historyResponse.Content
+            .ReadFromJsonAsync<ConversationResponse>(JsonOptions);
+        Assert.NotNull(history);
+
+        Assert.Equal(5, history.Messages.Count);
+        Assert.Equal([1, 2, 3, 4, 5], history.Messages.Select(message => message.Sequence));
+        Assert.Equal(
+            2,
+            history.Messages.Count(message => message.Role == ConversationRoles.User));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -555,6 +627,34 @@ public sealed class ConversationsEndpointsTests
 
         Assert.Equal(HttpStatusCode.TooManyRequests, secondSend.StatusCode);
         Assert.Equal(1, await CountMessagesAsync(factory, secondConversation.Id));
+    }
+
+    [Fact]
+    public async Task ExhaustedQuotaDetailReportsTheRealUsedCount()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var (userId, token) = await RegisterStudentAsync(factory, client);
+
+        // One over the limit is reachable when parallel sends both pass the
+        // shared quota read. The 429 detail must name what is actually stored
+        // instead of repeating the limit as the used count.
+        await SeedUserMessagesAsync(
+            factory,
+            userId,
+            ConversationQuota.MessagesPerDay + 1,
+            DateTimeOffset.UtcNow);
+
+        var conversation = await CreateConversationAsync(client, token);
+        var response = await SendMessageAsync(client, token, conversation.Id, "Hello");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(
+            $"Дневной лимит сообщений исчерпан: {ConversationQuota.MessagesPerDay + 1} из {ConversationQuota.MessagesPerDay}",
+            document.RootElement.GetProperty("detail").GetString());
     }
 
     /// <summary>
