@@ -57,6 +57,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<AppUser>(user =>
         {
             user.Property(item => item.Level).HasDefaultValue(1);
+
+            // §15 (#81a): the admin user list orders by createdAtUtc descending.
+            user.HasIndex(item => item.CreatedAtUtc);
         });
 
         builder.Entity<RefreshToken>(token =>

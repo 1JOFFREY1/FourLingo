@@ -33,6 +33,18 @@ public abstract class AdminControllerBase : ApiControllerBase
             StatusCodes.Status404NotFound,
             AdminErrorCodes.TopicTagNotFound,
             "Тег не найден."),
+        AdminErrorCodes.UserNotFound => ApiProblem(
+            StatusCodes.Status404NotFound,
+            AdminErrorCodes.UserNotFound,
+            "Пользователь не найден."),
+        AdminErrorCodes.RoleInvalid => ApiProblem(
+            StatusCodes.Status400BadRequest,
+            AdminErrorCodes.RoleInvalid,
+            "Роль должна быть Admin или Student."),
+        AdminErrorCodes.LastAdmin => ApiProblem(
+            StatusCodes.Status409Conflict,
+            AdminErrorCodes.LastAdmin,
+            "Нельзя снять роль у последнего администратора."),
         AdminErrorCodes.OrderConflict => ApiProblem(
             StatusCodes.Status409Conflict,
             AdminErrorCodes.OrderConflict,
