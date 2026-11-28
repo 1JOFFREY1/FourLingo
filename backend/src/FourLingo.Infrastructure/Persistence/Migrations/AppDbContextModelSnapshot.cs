@@ -110,6 +110,8 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AnsweredAtUtc");
+
                     b.HasIndex("ExerciseId");
 
                     b.HasIndex("LessonAttemptId", "ExerciseId")
@@ -228,7 +230,11 @@ namespace FourLingo.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LessonId");
+                    b.HasIndex("CompletedAtUtc");
+
+                    b.HasIndex("StartedAtUtc");
+
+                    b.HasIndex("LessonId", "CompletedAtUtc");
 
                     b.HasIndex("UserId", "LessonId", "CompletedAtUtc");
 

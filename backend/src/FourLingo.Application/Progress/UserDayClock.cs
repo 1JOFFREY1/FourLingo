@@ -9,9 +9,16 @@ namespace FourLingo.Application.Progress;
 public static class UserDayClock
 {
     /// <summary>Local date of <paramref name="utcInstant"/> in the user's zone.</summary>
-    public static DateOnly LocalDate(DateTimeOffset utcInstant, string? timeZoneId)
+    public static DateOnly LocalDate(DateTimeOffset utcInstant, string? timeZoneId) =>
+        LocalDate(utcInstant, Resolve(timeZoneId));
+
+    /// <summary>
+    /// Local date of <paramref name="utcInstant"/> in an already resolved zone.
+    /// Callers that fold many rows of one user resolve the zone once instead of
+    /// looking it up per timestamp.
+    /// </summary>
+    public static DateOnly LocalDate(DateTimeOffset utcInstant, TimeZoneInfo zone)
     {
-        var zone = Resolve(timeZoneId);
         var local = TimeZoneInfo.ConvertTime(utcInstant, zone);
 
         return DateOnly.FromDateTime(local.DateTime);

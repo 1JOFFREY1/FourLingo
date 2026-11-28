@@ -153,6 +153,11 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
         // Only answered exercises count: an unanswered one says nothing about
         // the learner's knowledge (§8). The attempt carries the exercise, and
         // the exercise carries its topics, so one query gives answer + tags.
+        // The rows are flattened to { IsCorrect, Code, Name } — the same shape
+        // the admin statistics produces — so both endpoints share one
+        // aggregation (TopicAccuracyAggregator) instead of two copies of the
+        // threshold and the percentage. The flattening happens in memory:
+        // SelectMany over the tags navigation needs APPLY, which SQLite lacks.
         var attempts = await dbContext.ExerciseAttempts
             .AsNoTracking()
             .Where(attempt =>
@@ -169,39 +174,14 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
 
         // An exercise may be attempted several times and several exercises may
         // share a topic, so each answer is added to every topic it belongs to.
-        var answersByTopic = new Dictionary<(string Code, string Name), List<bool>>();
-        foreach (var attempt in attempts)
-        {
-            foreach (var topic in attempt.Topics)
-            {
-                var key = (topic.Code, topic.Name);
-                if (!answersByTopic.TryGetValue(key, out var answers))
-                {
-                    answers = [];
-                    answersByTopic[key] = answers;
-                }
+        var answers = attempts.SelectMany(
+            attempt => attempt.Topics.Select(topic => new AnsweredTopic(
+                attempt.IsCorrect == true,
+                topic.Code,
+                topic.Name)));
 
-                answers.Add(attempt.IsCorrect == true);
-            }
-        }
-
-        IReadOnlyList<TopicAccuracy> topics = answersByTopic
-            .Select(entry =>
-            {
-                var correctCount = entry.Value.Count(isCorrect => isCorrect);
-                var answeredCount = entry.Value.Count;
-                var accuracyPercent = ProgressCalculator.Percent(correctCount, answeredCount);
-
-                return new TopicAccuracy(
-                    entry.Key.Code,
-                    entry.Key.Name,
-                    answeredCount,
-                    correctCount,
-                    accuracyPercent,
-                    // §8: the shared rule, not a copy of it — recommendations
-                    // read the same flag and must never disagree.
-                    TopicWeaknessRules.IsWeak(answeredCount, accuracyPercent));
-            })
+        IReadOnlyList<TopicAccuracy> topics = TopicAccuracyAggregator
+            .Aggregate(answers)
             // Weak first (§9.7), code as a deterministic tie-breaker.
             .OrderBy(topic => topic.AccuracyPercent)
             .ThenBy(topic => topic.Code, StringComparer.Ordinal)
