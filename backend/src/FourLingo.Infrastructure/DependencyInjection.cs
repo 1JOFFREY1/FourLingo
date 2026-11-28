@@ -1,5 +1,6 @@
 using System.Text;
 using FourLingo.Application.Abstractions;
+using FourLingo.Application.Admin;
 using FourLingo.Application.Ai;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Content;
@@ -9,6 +10,7 @@ using FourLingo.Application.Recommendations;
 using FourLingo.Application.Srs;
 using FourLingo.Application.Users;
 using FourLingo.Domain.Users;
+using FourLingo.Infrastructure.Admin;
 using FourLingo.Infrastructure.Ai;
 using FourLingo.Infrastructure.Content;
 using FourLingo.Infrastructure.Conversations;
@@ -133,6 +135,7 @@ public static class DependencyInjection
 
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
+        services.AddScoped<IAdminContentService, AdminContentService>();
         services.AddScoped<IContentCatalogService, ContentCatalogService>();
         services.AddScoped<IStreakService, StreakService>();
         services.AddScoped<IProgressAccrualService, ProgressAccrualService>();
