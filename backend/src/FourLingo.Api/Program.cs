@@ -1,3 +1,4 @@
+using FourLingo.Api.Authorization;
 using FourLingo.Api.Errors;
 using FourLingo.Api.Filters;
 using FourLingo.Api.RateLimiting;
@@ -5,6 +6,8 @@ using FourLingo.Application;
 using FourLingo.Infrastructure;
 using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +18,7 @@ builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
 
 builder.Services.AddControllers();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, AdminAuthorizationResultHandler>();
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
