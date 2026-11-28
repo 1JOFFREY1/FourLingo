@@ -137,6 +137,7 @@ public static class DependencyInjection
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<IAdminContentService, AdminContentService>();
         services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddScoped<IAdminStatsService, AdminStatsService>();
         services.AddScoped<IContentCatalogService, ContentCatalogService>();
         services.AddScoped<IStreakService, StreakService>();
         services.AddScoped<IProgressAccrualService, ProgressAccrualService>();
