@@ -1,8 +1,8 @@
 namespace FourLingo.Application.Admin;
 
 /// <summary>
-/// Admin content management of <c>docs/API_ADMIN.md</c> §3–§4. Only courses and
-/// modules are writable in #80b; lessons, exercises and tags arrive in #80c.
+/// Admin content management of <c>docs/API_ADMIN.md</c> §3–§7. Courses and
+/// modules arrive from #80b; lessons, exercises and tags from #80c.
 /// </summary>
 public interface IAdminContentService
 {
@@ -43,5 +43,53 @@ public interface IAdminContentService
 
     Task<AdminResult> DeleteModuleAsync(
         Guid moduleId,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<LessonAdminSummary>> CreateLessonAsync(
+        Guid moduleId,
+        CreateLessonRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<LessonAdminSummary>> UpdateLessonAsync(
+        Guid lessonId,
+        UpdateLessonRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult> DeleteLessonAsync(
+        Guid lessonId,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<ExerciseAdmin>> CreateExerciseAsync(
+        Guid lessonId,
+        CreateExerciseRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<ExerciseAdmin>> UpdateExerciseAsync(
+        Guid exerciseId,
+        UpdateExerciseRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult> DeleteExerciseAsync(
+        Guid exerciseId,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<IReadOnlyList<TopicTagAdmin>>> GetTagsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<TopicTagAdmin>> GetTagAsync(
+        Guid tagId,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<TopicTagAdmin>> CreateTagAsync(
+        CreateTagRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult<TopicTagAdmin>> UpdateTagAsync(
+        Guid tagId,
+        UpdateTagRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminResult> DeleteTagAsync(
+        Guid tagId,
         CancellationToken cancellationToken = default);
 }

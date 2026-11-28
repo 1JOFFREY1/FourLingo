@@ -92,3 +92,88 @@ public sealed record ExerciseOptionAdmin(
     int Order,
     string Text,
     bool IsCorrect);
+
+/// <summary>Summary of a lesson returned by the lesson write endpoints (§5).</summary>
+public sealed record LessonAdminSummary(
+    Guid Id,
+    Guid ModuleId,
+    string Title,
+    int Order,
+    string Theory,
+    int ExerciseCount);
+
+public interface ILessonRequest
+{
+    string? Title { get; }
+
+    int Order { get; }
+
+    string? Theory { get; }
+}
+
+public sealed record CreateLessonRequest(
+    string? Title,
+    int Order,
+    string? Theory) : ILessonRequest;
+
+public sealed record UpdateLessonRequest(
+    string? Title,
+    int Order,
+    string? Theory) : ILessonRequest;
+
+public sealed record ExerciseOptionRequest(
+    int Order,
+    string? Text,
+    bool IsCorrect);
+
+public interface IExerciseRequest
+{
+    int Order { get; }
+
+    string? Type { get; }
+
+    string? Prompt { get; }
+
+    string? AnswerKeyJson { get; }
+
+    IReadOnlyList<string>? TagCodes { get; }
+
+    IReadOnlyList<ExerciseOptionRequest>? Options { get; }
+}
+
+public sealed record CreateExerciseRequest(
+    int Order,
+    string? Type,
+    string? Prompt,
+    string? AnswerKeyJson,
+    IReadOnlyList<string>? TagCodes,
+    IReadOnlyList<ExerciseOptionRequest>? Options) : IExerciseRequest;
+
+public sealed record UpdateExerciseRequest(
+    int Order,
+    string? Type,
+    string? Prompt,
+    string? AnswerKeyJson,
+    IReadOnlyList<string>? TagCodes,
+    IReadOnlyList<ExerciseOptionRequest>? Options) : IExerciseRequest;
+
+public sealed record TopicTagAdmin(
+    Guid Id,
+    string Code,
+    string Name,
+    int ExerciseCount);
+
+public interface ITagRequest
+{
+    string? Code { get; }
+
+    string? Name { get; }
+}
+
+public sealed record CreateTagRequest(
+    string? Code,
+    string? Name) : ITagRequest;
+
+public sealed record UpdateTagRequest(
+    string? Code,
+    string? Name) : ITagRequest;
