@@ -263,7 +263,9 @@ public sealed class ContentAttemptService(
             cancellationToken);
 
         // §3.3: a repeat of an already passed lesson pays half. Resolved before
-        // the write, so XpEarned and the XP event use the same value.
+        // the write, so XpEarned and the XP event use the same value: this one
+        // xp number is passed to the accrual service below and is not
+        // recomputed there.
         // Known race: two parallel first attempts of the same lesson both see
         // "no repeat" and both pay in full. The unique index only protects the
         // same SourceId, so this is accepted on purpose.
@@ -323,13 +325,15 @@ public sealed class ContentAttemptService(
                 // Null means "resolve from the profile": the streak service is
                 // the single place that reads AppUser.TimeZoneId.
                 TimeZoneId: null,
-                isRepeat),
+                isRepeat,
+                xp),
             cancellationToken);
 
-        // §3.4: XpEarned is a denormalized copy of the attempt's events. A
-        // unique-index collision means an event already exists for this attempt,
-        // so the copy is realigned with the stored amount instead of claiming XP
-        // that no event backs.
+        // §3.4: XpEarned is a denormalized copy of the attempt's events. XP is
+        // computed once and passed into the accrual, so a mismatch here can only
+        // mean a unique-index collision: an event already existed for this
+        // attempt and the accrual awarded 0. Realign the copy with the stored
+        // amount instead of claiming XP that no event backs.
         if (accrual.XpAwarded != xp)
         {
             var storedAmount = await dbContext.XpEvents
