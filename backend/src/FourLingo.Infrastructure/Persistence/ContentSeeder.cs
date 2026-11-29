@@ -1,10 +1,12 @@
 using System.Text.Json;
 using FourLingo.Domain.Content;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace FourLingo.Infrastructure.Persistence;
 
-public static class ContentSeeder
+public static partial class ContentSeeder
 {
     private static readonly string[] TranslationAnswers = ["hello", "good morning"];
     private static readonly string[] FillBlankAnswers = ["morning"];
@@ -16,7 +18,10 @@ public static class ContentSeeder
 
     public static readonly Guid DemoLessonId = Guid.Parse("a1000000-0000-4000-8000-000000000003");
 
-    public static async Task SeedAsync(AppDbContext dbContext, CancellationToken cancellationToken = default)
+    public static async Task SeedAsync(
+        AppDbContext dbContext,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
     {
         if (await dbContext.Courses.AnyAsync(course => course.Id == DemoCourseId, cancellationToken))
         {
@@ -118,6 +123,34 @@ public static class ContentSeeder
             Modules = [module]
         });
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            // Two instances can pass the AnyAsync guard together; the fixed
+            // demo GUIDs then make the loser fail on a UNIQUE constraint. That
+            // means the other instance seeded first, which is the desired end
+            // state, so startup continues instead of crashing.
+            if (logger is not null)
+            {
+                LogSeedSkipped(logger);
+            }
+        }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Content seed skipped: another instance seeded the demo course first.")]
+    private static partial void LogSeedSkipped(ILogger logger);
+
+    // Same predicate as ProgressAccrualService, StreakService and SrsService.
+    // Lifting it into Persistence would touch those three files, so the shared
+    // helper is left to the dedup follow-up slice.
+    private static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is SqliteException sqlite &&
+        sqlite.SqliteErrorCode == 19 &&
+        (sqlite.SqliteExtendedErrorCode == 2067 ||
+         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 }
