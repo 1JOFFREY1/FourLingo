@@ -49,7 +49,21 @@ builder.Services.AddHealthChecks();
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
-    .Get<string[]>() ?? [];
+    .Get<string[]>()?
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin.Trim())
+    .ToArray() ?? [];
+
+// Outside Development the allow-list is the only source of origins (the
+// localhost rule below is Development-only), so an empty list would leave the
+// frontend without CORS headers while the API looks healthy. That is slow to
+// diagnose, so the host refuses to start — the same fail-fast as Jwt:SigningKey.
+if (!builder.Environment.IsDevelopment() && allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException(
+        "Cors:AllowedOrigins must contain at least one origin outside Development. " +
+        "Set Cors__AllowedOrigins__0 (and __1, __2, ... for more).");
+}
 
 builder.Services.AddCors(options =>
 {
@@ -89,6 +103,15 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
+}
+
+// WAL is a property of the database file, not of the migration step, so it is
+// applied on every start — including deployments that migrate separately and
+// keep MigrateOnStartup off. Running it after the optional migration also
+// guarantees the file exists.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
 }
 
@@ -100,7 +123,7 @@ if (app.Configuration.GetValue<bool>("Database:SeedOnStartup"))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await RoleSeeder.SeedAsync(scope.ServiceProvider);
-    await ContentSeeder.SeedAsync(db);
+    await ContentSeeder.SeedAsync(db, app.Logger);
 }
 
 app.UseExceptionHandler();
