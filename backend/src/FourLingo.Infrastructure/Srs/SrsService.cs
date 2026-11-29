@@ -21,26 +21,49 @@ public sealed class SrsService(AppDbContext dbContext, TimeProvider timeProvider
     {
         var now = timeProvider.GetUtcNow();
 
-        // The SQLite provider cannot translate DateTimeOffset comparisons, so
-        // the due predicate runs after the per-user read (the same limitation
-        // the progress queries work around for local-day windows). A learner's
-        // card set is bounded by the content they completed, and the userId
-        // filter still uses the index.
+        // SQLite stores DateTimeOffset as text, so EF cannot translate the due
+        // comparison; julianday() parses the stored ISO-8601 text (offset
+        // included) and compares instants — the same technique as the progress
+        // day windows. The (UserId, NextReviewAtUtc) index narrows the scan to
+        // one learner and provides the order, so the queue no longer loads the
+        // learner's whole card set into memory.
+        var dueCount = await dbContext.Database
+            .SqlQueryRaw<int>(
+                """
+                SELECT COUNT(*) AS "Value"
+                FROM "SrsCards"
+                WHERE "UserId" = {0}
+                  AND julianday("NextReviewAtUtc") <= julianday({1})
+                """,
+                userId,
+                now)
+            .SingleAsync(cancellationToken);
+
+        // §4.4: dueCount is independent of the requested page size, so it is a
+        // separate COUNT rather than a LIMIT + 1 probe. The page is filtered,
+        // sorted and truncated in SQL; FromSql binds every hole as a parameter.
+        // Cards are always written in UTC (timeProvider.GetUtcNow()), so the
+        // stored text sorts chronologically; julianday() in the predicate still
+        // parses values that carry an offset.
+        // The Id tie-break compares the TEXT GUID representation, not .NET Guid
+        // order. §4.4 requires determinism, not a specific Guid order, so this
+        // is deliberate: do not "fix" it back to a managed sort.
         var cards = await dbContext.SrsCards
+            .FromSql(
+                $"""
+                SELECT *
+                FROM "SrsCards"
+                WHERE "UserId" = {userId}
+                  AND julianday("NextReviewAtUtc") <= julianday({now})
+                ORDER BY "NextReviewAtUtc" ASC, "Id" ASC
+                LIMIT {limit}
+                """)
             .AsNoTracking()
-            .Where(card => card.UserId == userId)
             .ToListAsync(cancellationToken);
 
-        var due = cards
-            .Where(card => card.NextReviewAtUtc <= now)
-            .OrderBy(card => card.NextReviewAtUtc)
-            .ThenBy(card => card.Id)
-            .ToList();
-
-        // §4.4: dueCount is independent of the requested page size.
         return new SrsDueResponse(
-            due.Count,
-            due.Take(limit).Select(ToDto).ToList());
+            dueCount,
+            cards.Select(ToDto).ToList());
     }
 
     public async Task<SrsCardDto?> ReviewAsync(
