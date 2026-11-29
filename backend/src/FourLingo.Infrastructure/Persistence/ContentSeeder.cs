@@ -1,6 +1,5 @@
 using System.Text.Json;
 using FourLingo.Domain.Content;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -127,7 +126,8 @@ public static partial class ContentSeeder
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        catch (DbUpdateException exception)
+            when (SqliteUniqueViolation.IsUniqueViolation(exception))
         {
             // Two instances can pass the AnyAsync guard together; the fixed
             // demo GUIDs then make the loser fail on a UNIQUE constraint. That
@@ -144,13 +144,4 @@ public static partial class ContentSeeder
         Level = LogLevel.Information,
         Message = "Content seed skipped: another instance seeded the demo course first.")]
     private static partial void LogSeedSkipped(ILogger logger);
-
-    // Same predicate as ProgressAccrualService, StreakService and SrsService.
-    // Lifting it into Persistence would touch those three files, so the shared
-    // helper is left to the dedup follow-up slice.
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        (sqlite.SqliteExtendedErrorCode == 2067 ||
-         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 }

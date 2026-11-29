@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Api.Errors;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Content;
@@ -93,9 +92,4 @@ public sealed class ProgressController(IProgressQueryService progress)
             request.TargetXp,
             cancellationToken));
     }
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

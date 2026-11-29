@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Content;
 using FourLingo.Application.Recommendations;
@@ -51,9 +50,4 @@ public sealed class RecommendationsController(IRecommendationsService recommenda
             effectiveLimit,
             cancellationToken));
     }
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

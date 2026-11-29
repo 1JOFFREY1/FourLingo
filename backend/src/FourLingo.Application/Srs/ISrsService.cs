@@ -34,7 +34,6 @@ public interface ISrsService
     /// </summary>
     Task CreateForCompletedAttemptAsync(
         Guid userId,
-        Guid attemptId,
         IReadOnlyList<SrsExerciseContent> answeredExercises,
         DateTimeOffset completedAt,
         CancellationToken cancellationToken = default);

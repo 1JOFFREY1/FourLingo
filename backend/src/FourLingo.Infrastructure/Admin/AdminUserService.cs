@@ -43,8 +43,10 @@ public sealed class AdminUserService(
         // selected with explicit SQL. It sorts on the stored TEXT column, which
         // is exactly what the AspNetUsers(CreatedAtUtc) index covers, and id is
         // the tie-breaker for equal timestamps (§1.1). Every write goes through
-        // DateTimeOffset.UtcNow, so the stored offsets are uniform and the
-        // lexicographic order of the TEXT column matches chronological order.
+        // TimeProvider.GetUtcNow() (always UTC, offset zero), so the stored
+        // offsets are uniform and the lexicographic order of the TEXT column
+        // matches chronological order. julianday("CreatedAtUtc") would also work
+        // if offsets ever varied, but the plain column keeps the index usable.
         var ids = await dbContext.Database
             .SqlQuery<Guid>(
                 $"""

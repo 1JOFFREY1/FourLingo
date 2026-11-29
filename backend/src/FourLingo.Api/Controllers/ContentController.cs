@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Content;
 using Microsoft.AspNetCore.Authorization;
@@ -135,11 +134,6 @@ public sealed class ContentController(
             : ContentProblem(result.ErrorCode);
     }
 
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
-
     private IActionResult ContentProblem(string? errorCode) => errorCode switch
     {
         ContentErrorCodes.CourseNotFound => ApiProblem(
@@ -180,7 +174,7 @@ public sealed class ContentController(
             "Один или несколько параметров заполнены неверно."),
         _ => ApiProblem(
             StatusCodes.Status500InternalServerError,
-            errorCode ?? ContentErrorCodes.CourseNotFound,
+            errorCode ?? ServerErrorCode,
             "Не удалось загрузить учебный контент.")
     };
 }

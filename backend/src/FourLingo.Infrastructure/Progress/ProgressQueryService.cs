@@ -315,32 +315,12 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
     {
         var (startUtc, endUtc) = UserDayClock.LocalDayWindow(today, timeZoneId);
 
-        return ReadDayXpInWindowAsync(userId, startUtc, endUtc, cancellationToken);
-    }
-
-    private async Task<int> ReadDayXpInWindowAsync(
-        Guid userId,
-        DateTimeOffset startUtc,
-        DateTimeOffset endUtc,
-        CancellationToken cancellationToken)
-    {
-        // SQLite stores DateTimeOffset as text, so EF cannot translate a range
-        // comparison on it; julianday() compares the parsed instants instead.
-        var todayXp = await dbContext.Database
-            .SqlQueryRaw<int>(
-                """
-                SELECT COALESCE(SUM("Amount"), 0) AS "Value"
-                FROM "XpEvents"
-                WHERE "UserId" = {0}
-                  AND julianday("CreatedAtUtc") >= julianday({1})
-                  AND julianday("CreatedAtUtc") < julianday({2})
-                """,
-                userId,
-                startUtc,
-                endUtc)
-            .SingleAsync(cancellationToken);
-
-        return todayXp;
+        return XpDayReader.ReadTotalInWindowAsync(
+            dbContext,
+            userId,
+            startUtc,
+            endUtc,
+            cancellationToken);
     }
 
     /// <summary>

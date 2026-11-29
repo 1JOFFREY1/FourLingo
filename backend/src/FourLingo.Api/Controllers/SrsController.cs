@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Content;
 using FourLingo.Application.Srs;
@@ -87,9 +86,4 @@ public sealed class SrsController(ISrsService srs) : ApiControllerBase
                 "Карточка не найдена.")
             : Ok(card);
     }
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

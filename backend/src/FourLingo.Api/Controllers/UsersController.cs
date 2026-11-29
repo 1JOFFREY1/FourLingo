@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Api.Filters;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Users;
@@ -54,9 +53,4 @@ public sealed class UsersController(IUserProfileService profiles) : ApiControlle
                 result.ErrorCode ?? UserProfileErrorCodes.UpdateFailed,
                 "Не удалось обновить профиль.");
     }
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

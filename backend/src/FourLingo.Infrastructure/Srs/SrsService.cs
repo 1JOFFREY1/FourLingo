@@ -1,7 +1,6 @@
 using FourLingo.Application.Srs;
 using FourLingo.Domain.Srs;
 using FourLingo.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Srs;
@@ -106,7 +105,6 @@ public sealed class SrsService(AppDbContext dbContext, TimeProvider timeProvider
 
     public async Task CreateForCompletedAttemptAsync(
         Guid userId,
-        Guid attemptId,
         IReadOnlyList<SrsExerciseContent> answeredExercises,
         DateTimeOffset completedAt,
         CancellationToken cancellationToken = default)
@@ -163,10 +161,7 @@ public sealed class SrsService(AppDbContext dbContext, TimeProvider timeProvider
             // A parallel completion may insert the same exercise first; the
             // unique index decides, and this savepoint lets the loser continue
             // inside the completion transaction.
-            await TrySaveIgnoringDuplicateAsync(
-                card,
-                $"srs-{attemptId:N}-{index}",
-                cancellationToken);
+            await dbContext.TrySaveIgnoringDuplicateAsync(card, cancellationToken);
             index++;
         }
     }
@@ -183,52 +178,4 @@ public sealed class SrsService(AppDbContext dbContext, TimeProvider timeProvider
             card.Repetitions,
             card.NextReviewAtUtc,
             card.LastReviewedAtUtc);
-
-    /// <summary>
-    /// Saves one card and reports <c>false</c> when the unique
-    /// <c>(UserId, SourceExerciseId)</c> index rejects it. Other failures
-    /// propagate, because only the documented idempotency conflict is expected.
-    /// </summary>
-    private async Task<bool> TrySaveIgnoringDuplicateAsync(
-        SrsCard card,
-        string savepointName,
-        CancellationToken cancellationToken)
-    {
-        var transaction = dbContext.Database.CurrentTransaction;
-        var savepoint = transaction is null ? null : savepointName;
-
-        if (savepoint is not null)
-        {
-            await transaction!.CreateSavepointAsync(savepoint, cancellationToken);
-        }
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
-        {
-            dbContext.Entry(card).State = EntityState.Detached;
-
-            if (savepoint is not null)
-            {
-                await transaction!.RollbackToSavepointAsync(savepoint, cancellationToken);
-            }
-
-            return false;
-        }
-
-        if (savepoint is not null)
-        {
-            await transaction!.ReleaseSavepointAsync(savepoint, cancellationToken);
-        }
-
-        return true;
-    }
-
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        (sqlite.SqliteExtendedErrorCode == 2067 ||
-         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 }

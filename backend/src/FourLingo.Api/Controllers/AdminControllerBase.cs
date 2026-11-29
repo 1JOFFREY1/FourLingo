@@ -63,7 +63,7 @@ public abstract class AdminControllerBase : ApiControllerBase
             "Один или несколько параметров заполнены неверно."),
         _ => ApiProblem(
             StatusCodes.Status500InternalServerError,
-            errorCode ?? AdminErrorCodes.Forbidden,
+            errorCode ?? ServerErrorCode,
             "Не удалось выполнить админскую операцию.")
     };
 }
