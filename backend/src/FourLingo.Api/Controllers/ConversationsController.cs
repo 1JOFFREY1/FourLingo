@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FourLingo.Api.Errors;
 using FourLingo.Application.Ai;
 using FourLingo.Application.Auth;
@@ -146,12 +145,7 @@ public sealed class ConversationsController(IConversationSessionService conversa
                 $"Текст сообщения должен содержать от 1 до {ConversationTextRules.MaxLength} символов."),
             _ => ApiProblem(
                 StatusCodes.Status500InternalServerError,
-                errorCode ?? "server_error",
+                errorCode ?? ServerErrorCode,
                 "Не удалось обработать сообщение.")
         };
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

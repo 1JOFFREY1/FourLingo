@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using FluentValidation;
 using FourLingo.Application.Auth;
 using FourLingo.Application.Placement;
@@ -60,9 +59,4 @@ public sealed class PlacementController(
             request.Answers,
             cancellationToken));
     }
-
-    private Guid? CurrentUserId =>
-        Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
-            ? userId
-            : null;
 }

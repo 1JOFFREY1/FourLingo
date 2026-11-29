@@ -374,7 +374,6 @@ public sealed class ContentAttemptService(
 
         await srs.CreateForCompletedAttemptAsync(
             userId,
-            attemptId,
             answeredExercises,
             completedAt,
             cancellationToken);

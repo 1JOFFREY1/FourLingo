@@ -3,7 +3,6 @@ using FourLingo.Application.Content;
 using FourLingo.Application.Progress;
 using FourLingo.Domain.Conversations;
 using FourLingo.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Conversations;
@@ -339,7 +338,8 @@ public sealed class ConversationSessionService(
             await SaveMessagesPairAsync(userMessage, assistantMessage, cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        catch (DbUpdateException exception)
+            when (SqliteUniqueViolation.IsUniqueViolation(exception))
         {
             // A failed insert leaves both rows Added. Detach them before the
             // retry: the pair is rebuilt with fresh Guids and sequences, and
@@ -379,15 +379,6 @@ public sealed class ConversationSessionService(
             .AsNoTracking()
             .Where(message => message.ConversationId == conversationId)
             .MaxAsync(message => (int?)message.Sequence, cancellationToken) ?? 0;
-
-    // Same predicate as ProgressAccrualService, StreakService and SrsService.
-    // Lifting it into Persistence would touch those three files, so the shared
-    // helper is left to the dedup follow-up slice.
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        (sqlite.SqliteExtendedErrorCode == 2067 ||
-         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 
     private static string ResolveTitle(string scenarioCode) =>
         ConversationScenarios.TryGet(scenarioCode, out var scenario)

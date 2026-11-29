@@ -1,7 +1,6 @@
 using FourLingo.Application.Progress;
 using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Progress;
@@ -142,7 +141,7 @@ public sealed class ProgressAccrualService(
 
         dbContext.XpEvents.Add(xpEvent);
 
-        return await TrySaveIgnoringDuplicateAsync(xpEvent, cancellationToken);
+        return await dbContext.TrySaveIgnoringDuplicateAsync(xpEvent, cancellationToken);
     }
 
     private async Task<IReadOnlyList<string>> GrantAsync(
@@ -167,7 +166,7 @@ public sealed class ProgressAccrualService(
             // A concurrent request may have granted the same code first; the
             // unique (UserId, Code) index is the final arbiter, and the loser
             // simply reports one code less.
-            if (await TrySaveIgnoringDuplicateAsync(achievement, cancellationToken))
+            if (await dbContext.TrySaveIgnoringDuplicateAsync(achievement, cancellationToken))
             {
                 granted.Add(code);
             }
@@ -175,53 +174,6 @@ public sealed class ProgressAccrualService(
 
         return granted;
     }
-
-    /// <summary>
-    /// Saves the tracked entry and returns <c>false</c> if the database rejects
-    /// it with a UNIQUE constraint violation. Other update failures propagate:
-    /// only the documented idempotency conflict is swallowed.
-    /// </summary>
-    private async Task<bool> TrySaveIgnoringDuplicateAsync(
-        object entry,
-        CancellationToken cancellationToken)
-    {
-        var transaction = dbContext.Database.CurrentTransaction;
-        var savepoint = transaction is null ? null : $"accrual-{Guid.NewGuid():N}";
-
-        if (savepoint is not null)
-        {
-            await transaction!.CreateSavepointAsync(savepoint, cancellationToken);
-        }
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
-        {
-            dbContext.Entry(entry).State = EntityState.Detached;
-
-            if (savepoint is not null)
-            {
-                await transaction!.RollbackToSavepointAsync(savepoint, cancellationToken);
-            }
-
-            return false;
-        }
-
-        if (savepoint is not null)
-        {
-            await transaction!.ReleaseSavepointAsync(savepoint, cancellationToken);
-        }
-
-        return true;
-    }
-
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        (sqlite.SqliteExtendedErrorCode == 2067 ||
-         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Aggregates read before the new event, plus the current attempt.</summary>
     private sealed record SnapshotSource(
