@@ -22,13 +22,10 @@ public sealed class ProgressAccrualService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var xp = XpCalculator.Calculate(
-            request.ExerciseCount,
-            request.CorrectCount,
-            request.Score,
-            request.Passed,
-            request.IsRepeat);
-
+        // XP arrives precomputed from the content layer, which is the single
+        // authority: the denormalized LessonAttempt.XpEarned and the XP event
+        // are written from the same number and can never disagree. The accrual
+        // service must not recompute it from the raw fields.
         // The attempt is already completed at this point (the caller committed
         // the completion UPDATE first), so every aggregate below is read before
         // the new XP event exists and the current attempt is folded in by hand.
@@ -36,8 +33,11 @@ public sealed class ProgressAccrualService(
 
         // A zero-amount event is stored as well: it is the idempotency marker of
         // the attempt, so XpEarned always mirrors the sum of its events.
-        var inserted = await TryInsertXpEventAsync(request, xp, cancellationToken);
-        var xpAwarded = inserted ? xp : 0;
+        var inserted = await TryInsertXpEventAsync(
+            request,
+            request.XpAmount,
+            cancellationToken);
+        var xpAwarded = inserted ? request.XpAmount : 0;
 
         if (!inserted)
         {

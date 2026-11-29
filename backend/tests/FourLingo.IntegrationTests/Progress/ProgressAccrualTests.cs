@@ -335,7 +335,10 @@ public sealed class ProgressAccrualTests
                     Passed: true,
                     CompletedAtUtc: DateTimeOffset.UtcNow,
                     TimeZoneId: null,
-                    IsRepeat: false));
+                    IsRepeat: false,
+                    // Same 60 the original completion paid; the replay hits the
+                    // unique index, so this amount is never awarded.
+                    XpAmount: 60));
 
             Assert.Equal(0, replay.XpAwarded);
             Assert.Empty(replay.NewAchievementCodes);
