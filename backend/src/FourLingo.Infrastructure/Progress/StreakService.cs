@@ -2,7 +2,6 @@ using FourLingo.Application.Progress;
 using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Identity;
 using FourLingo.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Progress;
@@ -61,7 +60,12 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
 
         var (startUtc, endUtc) = UserDayClock.LocalDayWindow(today, effectiveTimeZoneId);
 
-        var todayXp = await ReadDayXpAsync(userId, startUtc, endUtc, cancellationToken);
+        var todayXp = await XpDayReader.ReadTotalInWindowAsync(
+            dbContext,
+            userId,
+            startUtc,
+            endUtc,
+            cancellationToken);
 
         var goalMetToday = todayXp >= dailyGoalXp;
 
@@ -121,34 +125,6 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
         return outcome;
     }
 
-    private async Task<int> ReadDayXpAsync(
-        Guid userId,
-        DateTimeOffset startUtc,
-        DateTimeOffset endUtc,
-        CancellationToken cancellationToken)
-    {
-        // SQLite stores DateTimeOffset as text, so EF cannot translate a range
-        // comparison on it. julianday() parses the stored ISO-8601 text (offset
-        // included), which keeps the comparison chronological even if a value
-        // was written with a non-zero offset. The (UserId, CreatedAtUtc) index
-        // still narrows the user's rows; the day window is a small remainder.
-        var todayXp = await dbContext.Database
-            .SqlQueryRaw<int>(
-                """
-                SELECT COALESCE(SUM("Amount"), 0) AS "Value"
-                FROM "XpEvents"
-                WHERE "UserId" = {0}
-                  AND julianday("CreatedAtUtc") >= julianday({1})
-                  AND julianday("CreatedAtUtc") < julianday({2})
-                """,
-                userId,
-                startUtc,
-                endUtc)
-            .SingleAsync(cancellationToken);
-
-        return todayXp;
-    }
-
     private static bool HasChanges(Streak streak, StreakOutcome outcome) =>
         streak.CurrentStreak != outcome.CurrentStreak ||
         streak.BestStreak != outcome.BestStreak ||
@@ -176,7 +152,8 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        catch (DbUpdateException exception)
+            when (SqliteUniqueViolation.IsUniqueViolation(exception))
         {
             foreach (var entry in dbContext.ChangeTracker
                          .Entries<Streak>()
@@ -196,9 +173,4 @@ public sealed class StreakService(AppDbContext dbContext) : IStreakService
             await transaction!.ReleaseSavepointAsync(savepoint, cancellationToken);
         }
     }
-
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        sqlite.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase);
 }

@@ -1,5 +1,8 @@
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Conversations;
+using FourLingo.Domain.Placement;
 using FourLingo.Domain.Progress;
+using FourLingo.Domain.Srs;
 using FourLingo.Domain.Users;
 using FourLingo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +40,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Streak> Streaks => Set<Streak>();
 
+    public DbSet<PlacementTestResult> PlacementTestResults => Set<PlacementTestResult>();
+
+    public DbSet<SrsCard> SrsCards => Set<SrsCard>();
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -46,6 +57,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<AppUser>(user =>
         {
             user.Property(item => item.Level).HasDefaultValue(1);
+
+            // §15 (#81a): the admin user list orders by createdAtUtc descending.
+            user.HasIndex(item => item.CreatedAtUtc);
         });
 
         builder.Entity<RefreshToken>(token =>

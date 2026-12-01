@@ -153,6 +153,11 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
         // Only answered exercises count: an unanswered one says nothing about
         // the learner's knowledge (§8). The attempt carries the exercise, and
         // the exercise carries its topics, so one query gives answer + tags.
+        // The rows are flattened to { IsCorrect, Code, Name } — the same shape
+        // the admin statistics produces — so both endpoints share one
+        // aggregation (TopicAccuracyAggregator) instead of two copies of the
+        // threshold and the percentage. The flattening happens in memory:
+        // SelectMany over the tags navigation needs APPLY, which SQLite lacks.
         var attempts = await dbContext.ExerciseAttempts
             .AsNoTracking()
             .Where(attempt =>
@@ -169,38 +174,14 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
 
         // An exercise may be attempted several times and several exercises may
         // share a topic, so each answer is added to every topic it belongs to.
-        var answersByTopic = new Dictionary<(string Code, string Name), List<bool>>();
-        foreach (var attempt in attempts)
-        {
-            foreach (var topic in attempt.Topics)
-            {
-                var key = (topic.Code, topic.Name);
-                if (!answersByTopic.TryGetValue(key, out var answers))
-                {
-                    answers = [];
-                    answersByTopic[key] = answers;
-                }
+        var answers = attempts.SelectMany(
+            attempt => attempt.Topics.Select(topic => new AnsweredTopic(
+                attempt.IsCorrect == true,
+                topic.Code,
+                topic.Name)));
 
-                answers.Add(attempt.IsCorrect == true);
-            }
-        }
-
-        IReadOnlyList<TopicAccuracy> topics = answersByTopic
-            .Select(entry =>
-            {
-                var correctCount = entry.Value.Count(isCorrect => isCorrect);
-                var answeredCount = entry.Value.Count;
-                var accuracyPercent = ProgressCalculator.Percent(correctCount, answeredCount);
-
-                return new TopicAccuracy(
-                    entry.Key.Code,
-                    entry.Key.Name,
-                    answeredCount,
-                    correctCount,
-                    accuracyPercent,
-                    // §8: below the passing score, with enough answers to matter.
-                    answeredCount >= 5 && accuracyPercent < 60);
-            })
+        IReadOnlyList<TopicAccuracy> topics = TopicAccuracyAggregator
+            .Aggregate(answers)
             // Weak first (§9.7), code as a deterministic tie-breaker.
             .OrderBy(topic => topic.AccuracyPercent)
             .ThenBy(topic => topic.Code, StringComparer.Ordinal)
@@ -334,32 +315,12 @@ public sealed class ProgressQueryService(AppDbContext dbContext, TimeProvider ti
     {
         var (startUtc, endUtc) = UserDayClock.LocalDayWindow(today, timeZoneId);
 
-        return ReadDayXpInWindowAsync(userId, startUtc, endUtc, cancellationToken);
-    }
-
-    private async Task<int> ReadDayXpInWindowAsync(
-        Guid userId,
-        DateTimeOffset startUtc,
-        DateTimeOffset endUtc,
-        CancellationToken cancellationToken)
-    {
-        // SQLite stores DateTimeOffset as text, so EF cannot translate a range
-        // comparison on it; julianday() compares the parsed instants instead.
-        var todayXp = await dbContext.Database
-            .SqlQueryRaw<int>(
-                """
-                SELECT COALESCE(SUM("Amount"), 0) AS "Value"
-                FROM "XpEvents"
-                WHERE "UserId" = {0}
-                  AND julianday("CreatedAtUtc") >= julianday({1})
-                  AND julianday("CreatedAtUtc") < julianday({2})
-                """,
-                userId,
-                startUtc,
-                endUtc)
-            .SingleAsync(cancellationToken);
-
-        return todayXp;
+        return XpDayReader.ReadTotalInWindowAsync(
+            dbContext,
+            userId,
+            startUtc,
+            endUtc,
+            cancellationToken);
     }
 
     /// <summary>

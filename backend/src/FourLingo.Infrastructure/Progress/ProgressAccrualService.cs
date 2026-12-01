@@ -1,7 +1,6 @@
 using FourLingo.Application.Progress;
 using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourLingo.Infrastructure.Progress;
@@ -22,13 +21,10 @@ public sealed class ProgressAccrualService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var xp = XpCalculator.Calculate(
-            request.ExerciseCount,
-            request.CorrectCount,
-            request.Score,
-            request.Passed,
-            request.IsRepeat);
-
+        // XP arrives precomputed from the content layer, which is the single
+        // authority: the denormalized LessonAttempt.XpEarned and the XP event
+        // are written from the same number and can never disagree. The accrual
+        // service must not recompute it from the raw fields.
         // The attempt is already completed at this point (the caller committed
         // the completion UPDATE first), so every aggregate below is read before
         // the new XP event exists and the current attempt is folded in by hand.
@@ -36,8 +32,11 @@ public sealed class ProgressAccrualService(
 
         // A zero-amount event is stored as well: it is the idempotency marker of
         // the attempt, so XpEarned always mirrors the sum of its events.
-        var inserted = await TryInsertXpEventAsync(request, xp, cancellationToken);
-        var xpAwarded = inserted ? xp : 0;
+        var inserted = await TryInsertXpEventAsync(
+            request,
+            request.XpAmount,
+            cancellationToken);
+        var xpAwarded = inserted ? request.XpAmount : 0;
 
         if (!inserted)
         {
@@ -142,7 +141,7 @@ public sealed class ProgressAccrualService(
 
         dbContext.XpEvents.Add(xpEvent);
 
-        return await TrySaveIgnoringDuplicateAsync(xpEvent, cancellationToken);
+        return await dbContext.TrySaveIgnoringDuplicateAsync(xpEvent, cancellationToken);
     }
 
     private async Task<IReadOnlyList<string>> GrantAsync(
@@ -167,7 +166,7 @@ public sealed class ProgressAccrualService(
             // A concurrent request may have granted the same code first; the
             // unique (UserId, Code) index is the final arbiter, and the loser
             // simply reports one code less.
-            if (await TrySaveIgnoringDuplicateAsync(achievement, cancellationToken))
+            if (await dbContext.TrySaveIgnoringDuplicateAsync(achievement, cancellationToken))
             {
                 granted.Add(code);
             }
@@ -175,53 +174,6 @@ public sealed class ProgressAccrualService(
 
         return granted;
     }
-
-    /// <summary>
-    /// Saves the tracked entry and returns <c>false</c> if the database rejects
-    /// it with a UNIQUE constraint violation. Other update failures propagate:
-    /// only the documented idempotency conflict is swallowed.
-    /// </summary>
-    private async Task<bool> TrySaveIgnoringDuplicateAsync(
-        object entry,
-        CancellationToken cancellationToken)
-    {
-        var transaction = dbContext.Database.CurrentTransaction;
-        var savepoint = transaction is null ? null : $"accrual-{Guid.NewGuid():N}";
-
-        if (savepoint is not null)
-        {
-            await transaction!.CreateSavepointAsync(savepoint, cancellationToken);
-        }
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
-        {
-            dbContext.Entry(entry).State = EntityState.Detached;
-
-            if (savepoint is not null)
-            {
-                await transaction!.RollbackToSavepointAsync(savepoint, cancellationToken);
-            }
-
-            return false;
-        }
-
-        if (savepoint is not null)
-        {
-            await transaction!.ReleaseSavepointAsync(savepoint, cancellationToken);
-        }
-
-        return true;
-    }
-
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqliteException sqlite &&
-        sqlite.SqliteErrorCode == 19 &&
-        (sqlite.SqliteExtendedErrorCode == 2067 ||
-         sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Aggregates read before the new event, plus the current attempt.</summary>
     private sealed record SnapshotSource(
