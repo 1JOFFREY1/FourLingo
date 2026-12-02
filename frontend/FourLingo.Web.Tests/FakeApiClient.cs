@@ -10,6 +10,10 @@ internal sealed class FakeApiClient : Services.IApiClient
 
     public Func<string, object?, Task<object?>>? PatchJsonHandler { get; set; }
 
+    public Func<string, Task<object?>>? PostAsyncHandler { get; set; }
+
+    public List<string> PostedUrls { get; } = new();
+
     public List<object?> PostedRequests { get; } = new();
 
     public List<object?> PatchedRequests { get; } = new();
@@ -35,11 +39,23 @@ internal sealed class FakeApiClient : Services.IApiClient
         TRequest body,
         CancellationToken cancellationToken = default)
     {
+        PostedUrls.Add(url);
         PostedRequests.Add(body);
 
         var value = PostJsonHandler is null
             ? throw new InvalidOperationException("PostJsonAsync не настроен в этом тесте.")
             : await PostJsonHandler(url, body);
+
+        return (TResponse?)value;
+    }
+
+    public async Task<TResponse?> PostAsync<TResponse>(string url, CancellationToken cancellationToken = default)
+    {
+        PostedUrls.Add(url);
+
+        var value = PostAsyncHandler is null
+            ? throw new InvalidOperationException("PostAsync не настроен в этом тесте.")
+            : await PostAsyncHandler(url);
 
         return (TResponse?)value;
     }

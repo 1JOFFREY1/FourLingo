@@ -64,6 +64,13 @@ public class ApiClient : IApiClient, IDisposable
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public async Task<TResponse?> PostAsync<TResponse>(string url, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
     public async Task<TResponse?> PatchJsonAsync<TRequest, TResponse>(
         string url,
         TRequest body,
