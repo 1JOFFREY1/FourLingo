@@ -7,7 +7,7 @@
         @foreach (var opt in Exercise.Options)
         {
             var isSelected = SelectedOptionId == opt.Id;
-            <Button Variant="ButtonVariant.Secondary"
+            <Button Variant="@(isSelected ? ButtonVariant.Primary : ButtonVariant.Secondary)"
                     IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)"
                     OnClick="() => SelectOption(opt.Id)">
                 @opt.Text

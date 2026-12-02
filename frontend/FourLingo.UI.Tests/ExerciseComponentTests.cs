@@ -35,6 +35,29 @@ public class ExerciseComponentTests : BunitContext
     }
 
     [Fact]
+    public void ChoiceExercise_SelectedOptionShowsSelectedState()
+    {
+        var exercise = new ExerciseDto
+        {
+            Prompt = "Translate 'Hello'",
+            Options = new List<ExerciseOptionDto>
+            {
+                new() { Id = Guid.NewGuid(), Text = "Привет" },
+                new() { Id = Guid.NewGuid(), Text = "Пока" }
+            }
+        };
+
+        var cut = Render<ChoiceExercise>(parameters => parameters
+            .Add(p => p.Exercise, exercise));
+
+        // Act: click first option (Привет)
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Привет").Click();
+
+        // Assert: selected option switches to the primary (selected) variant
+        Assert.Contains(cut.FindAll("button.fl-button--primary"), b => b.TextContent.Trim() == "Привет");
+    }
+
+    [Fact]
     public void TranslationExercise_SubmitsUserText()
     {
         string? submittedAnswer = null;

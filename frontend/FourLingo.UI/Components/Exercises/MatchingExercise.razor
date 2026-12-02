@@ -7,7 +7,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Левая колонка -->
         <div class="space-y-3" role="list" aria-label="Left items">
-            <div class="text-fl-xs font-semibold text-text-muted uppercase">Слова / Фразы</div>
+            <div class="text-xs font-semibold text-text-muted uppercase">Слова / Фразы</div>
             @foreach (var pair in Exercise.Pairs)
             {
                 var isSelected = SelectedLeft == pair.Left;
@@ -21,7 +21,7 @@
                     <span>@pair.Left</span>
                     @if (isMatched)
                     {
-                        <span class="text-fl-xs px-2 py-1 rounded-fl-sm bg-success text-success-strong font-bold">✓ @matchedRight</span>
+                        <span class="text-xs px-2 py-1 rounded-fl-sm bg-success text-success-strong font-bold">✓ @matchedRight</span>
                     }
                 </button>
             }
@@ -29,7 +29,7 @@
 
         <!-- Правая колонка -->
         <div class="space-y-3" role="list" aria-label="Right items">
-            <div class="text-fl-xs font-semibold text-text-muted uppercase">Варианты перевода</div>
+            <div class="text-xs font-semibold text-text-muted uppercase">Варианты перевода</div>
             @foreach (var right in ShuffledRight)
             {
                 var isUsed = Matches.Values.Contains(right);
