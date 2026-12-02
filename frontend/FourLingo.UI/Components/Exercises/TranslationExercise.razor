@@ -1,0 +1,40 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Translation Exercise">
+    <div class="space-y-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Переведите предложение</span>
+        <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
+    </div>
+
+    <div>
+        <TextField Label="Ваш перевод"
+                   Placeholder="Введите перевод на английском..."
+                   @bind-Value="UserAnswer"
+                   IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
+    </div>
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                IsDisabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
+            Ответить
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
+
+    private string UserAnswer = string.Empty;
+
+    private async Task Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(UserAnswer) && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(UserAnswer.Trim());
+        }
+    }
+}

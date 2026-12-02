@@ -1,0 +1,101 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Fill Blank Exercise">
+    <div class="space-y-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Заполните пропуск</span>
+        <div class="text-lg font-medium text-text leading-relaxed">
+            @foreach (var part in RenderParts)
+            {
+                @if (part.IsBlank)
+                {
+                    <span class="inline-block mx-1 px-3 py-1 bg-brand-50 border-2 border-brand-600 rounded-fl-lg text-brand-700 font-bold min-w-[80px] text-center">
+                        @(string.IsNullOrEmpty(UserAnswer) ? "_____" : UserAnswer)
+                    </span>
+                }
+                else
+                {
+                    <span>@part.Text</span>
+                }
+            }
+        </div>
+    </div>
+
+    <div>
+        <TextField Label="Пропущенное слово"
+                   Placeholder="Введите слово..."
+                   @bind-Value="UserAnswer"
+                   IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
+    </div>
+
+    @if (Exercise.Options != null && Exercise.Options.Count > 0)
+    {
+        <div class="space-y-2">
+            <span class="text-xs font-semibold text-text-muted">Варианты на выбор:</span>
+            <div class="flex flex-wrap gap-2">
+                @foreach (var opt in Exercise.Options)
+                {
+                    <Button Variant="ButtonVariant.Secondary"
+                            IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)"
+                            OnClick="() => UserAnswer = opt.Text">
+                        @opt.Text
+                    </Button>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                IsDisabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
+            Ответить
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
+
+    private string UserAnswer = string.Empty;
+
+    private class PromptPart
+    {
+        public string Text { get; set; } = string.Empty;
+        public bool IsBlank { get; set; }
+    }
+
+    private List<PromptPart> RenderParts => ParsePrompt(Exercise?.Prompt ?? string.Empty);
+
+    private List<PromptPart> ParsePrompt(string prompt)
+    {
+        var parts = new List<PromptPart>();
+        var segments = prompt.Split(new[] { "___" }, StringSplitOptions.None);
+        for (int i = 0; i < segments.Length; i++)
+        {
+            if (!string.IsNullOrEmpty(segments[i]))
+            {
+                parts.Add(new PromptPart { Text = segments[i], IsBlank = false });
+            }
+            if (i < segments.Length - 1)
+            {
+                parts.Add(new PromptPart { Text = "___", IsBlank = true });
+            }
+        }
+        if (parts.Count == 0)
+        {
+            parts.Add(new PromptPart { Text = prompt, IsBlank = false });
+        }
+        return parts;
+    }
+
+    private async Task Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(UserAnswer) && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(UserAnswer.Trim());
+        }
+    }
+}

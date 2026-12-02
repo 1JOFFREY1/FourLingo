@@ -1,0 +1,24 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-4" role="region" aria-label="Lesson Progress">
+    <div class="flex justify-between items-center text-sm font-medium text-slate-700">
+        <span>Упражнение @CurrentIndex из @TotalCount</span>
+        <span class="text-indigo-600 font-semibold">@Percent%</span>
+    </div>
+    <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden shadow-inner">
+        <div class="bg-indigo-600 h-full transition-all duration-300 rounded-full" 
+             style="width: @(Percent)%;"
+             role="progressbar"
+             aria-valuenow="@CurrentIndex"
+             aria-valuemin="1"
+             aria-valuemax="@TotalCount">
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int CurrentIndex { get; set; } = 1;
+    [Parameter] public int TotalCount { get; set; } = 5;
+
+    private int Percent => TotalCount <= 0 ? 0 : (int)Math.Clamp((double)CurrentIndex / TotalCount * 100, 0, 100);
+}

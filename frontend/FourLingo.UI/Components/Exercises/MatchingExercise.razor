@@ -1,0 +1,113 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Matching Exercise">
+    <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
+    <div class="text-sm text-text-muted">Соедините пары, выбирая элемент слева и соответствующий ему элемент справа.</div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Левая колонка -->
+        <div class="space-y-3" role="list" aria-label="Left items">
+            <div class="text-xs font-semibold text-text-muted uppercase">Слова / Фразы</div>
+            @foreach (var pair in Exercise.Pairs)
+            {
+                var isSelected = SelectedLeft == pair.Left;
+                var isMatched = Matches.ContainsKey(pair.Left);
+                var matchedRight = isMatched ? Matches[pair.Left] : null;
+
+                <button type="button"
+                        disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isMatched)"
+                        @onclick="() => SelectLeft(pair.Left)"
+                        class="@LeftButtonClass(isMatched, isSelected)">
+                    <span>@pair.Left</span>
+                    @if (isMatched)
+                    {
+                        <span class="text-xs px-2 py-1 rounded-fl-sm bg-success text-success-strong font-bold">✓ @matchedRight</span>
+                    }
+                </button>
+            }
+        </div>
+
+        <!-- Правая колонка -->
+        <div class="space-y-3" role="list" aria-label="Right items">
+            <div class="text-xs font-semibold text-text-muted uppercase">Варианты перевода</div>
+            @foreach (var right in ShuffledRight)
+            {
+                var isUsed = Matches.Values.Contains(right);
+
+                <button type="button"
+                        disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isUsed || string.IsNullOrEmpty(SelectedLeft))"
+                        @onclick="() => SelectRight(right)"
+                        class="@RightButtonClass(isUsed)">
+                    <span>@right</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (Status == ExerciseStatus.Idle)
+    {
+        <div class="flex justify-between items-center pt-2">
+            <Button Variant="ButtonVariant.Ghost" OnClick="ResetMatches">Сбросить пары</Button>
+            <Button Variant="ButtonVariant.Primary"
+                    IsDisabled="@(Matches.Count < Exercise.Pairs.Count)"
+                    OnClick="Submit">
+                Ответить
+            </Button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<Dictionary<string, string>> OnSubmitAnswer { get; set; }
+
+    private List<string> ShuffledRight = new();
+    private string? SelectedLeft;
+    private Dictionary<string, string> Matches = new();
+    private Guid? _initializedFor;
+
+    protected override void OnParametersSet()
+    {
+        if (Exercise is null || _initializedFor == Exercise.Id) return;
+
+        _initializedFor = Exercise.Id;
+        ShuffledRight = Exercise.Pairs.Select(p => p.Right).OrderBy(_ => Guid.NewGuid()).ToList();
+        Matches.Clear();
+        SelectedLeft = null;
+    }
+
+    private void SelectLeft(string left)
+    {
+        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
+        SelectedLeft = left;
+    }
+
+    private void SelectRight(string right)
+    {
+        if (string.IsNullOrEmpty(SelectedLeft)) return;
+        Matches[SelectedLeft] = right;
+        SelectedLeft = null;
+    }
+
+    private string LeftButtonClass(bool isMatched, bool isSelected) =>
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isMatched ? "border-border-strong bg-success text-success-strong" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border text-text")}";
+
+    private string RightButtonClass(bool isUsed) =>
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isUsed ? "border-border bg-canvas text-text-muted opacity-60" : "border-border bg-surface hover:border-border text-text")}";
+
+    private void ResetMatches()
+    {
+        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
+        Matches.Clear();
+        SelectedLeft = null;
+    }
+
+    private async Task Submit()
+    {
+        if (Matches.Count >= Exercise.Pairs.Count && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(new Dictionary<string, string>(Matches));
+        }
+    }
+}

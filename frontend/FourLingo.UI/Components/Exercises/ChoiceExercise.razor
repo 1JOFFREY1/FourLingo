@@ -1,0 +1,48 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Choice Exercise">
+    <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
+
+    <div class="grid grid-cols-1 gap-3" role="radiogroup" aria-label="Options">
+        @foreach (var opt in Exercise.Options)
+        {
+            var isSelected = SelectedOptionId == opt.Id;
+            <Button Variant="@(isSelected ? ButtonVariant.Primary : ButtonVariant.Secondary)"
+                    IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)"
+                    OnClick="() => SelectOption(opt.Id)">
+                @opt.Text
+            </Button>
+        }
+    </div>
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                IsDisabled="@(SelectedOptionId == null || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
+            Ответить
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<Guid> OnSubmitAnswer { get; set; }
+
+    private Guid? SelectedOptionId;
+
+    private void SelectOption(Guid optionId)
+    {
+        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
+        SelectedOptionId = optionId;
+    }
+
+    private async Task Submit()
+    {
+        if (SelectedOptionId.HasValue && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(SelectedOptionId.Value);
+        }
+    }
+}
