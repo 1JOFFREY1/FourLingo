@@ -171,6 +171,15 @@
                             @(IsLastExercise ? "Показать результат" : "Дальше")
                         </Button>
                     </div>
+
+                    @if (_completeError is not null)
+                    {
+                        // Ответ принят и остаётся засчитанным: не удалось только запросить итог попытки.
+                        <div class="flex flex-col items-start gap-fl-3">
+                            <Alert Variant="AlertVariant.Danger" Title="Не удалось показать результат" Message="@_completeError" />
+                            <Button Variant="ButtonVariant.Secondary" OnClick="CompleteAsync" IsLoading="_completing">Повторить</Button>
+                        </div>
+                    }
                 }
             }
             break;
@@ -217,6 +226,7 @@
     private ExerciseStatus _exerciseStatus = ExerciseStatus.Idle;
     private bool? _lastCorrect;
     private string? _submitError;
+    private string? _completeError;
     private string? _attemptClosedReason;
     private bool _completing;
 
@@ -369,6 +379,7 @@
             _exerciseStatus = ExerciseStatus.Idle;
             _lastCorrect = null;
             _submitError = null;
+            _completeError = null;
             _attemptClosedReason = null;
             _stage = LessonStage.Playing;
             _focusExercise = true;
@@ -484,6 +495,7 @@
             _exerciseStatus = ExerciseStatus.Idle;
             _lastCorrect = null;
             _submitError = null;
+            _completeError = null;
             _focusExercise = true;
             return;
         }
@@ -499,14 +511,14 @@
         }
 
         _completing = true;
-        _submitError = null;
+        _completeError = null;
 
         try
         {
             var result = await Api.PostAsync<AttemptResult>($"api/v1/content/attempts/{attemptId}/complete");
             if (result is null)
             {
-                _submitError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _completeError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
                 return;
             }
 
@@ -520,11 +532,11 @@
         }
         catch (ApiException ex)
         {
-            _submitError = ex.Message;
+            _completeError = ex.Message;
         }
         catch (HttpRequestException)
         {
-            _submitError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _completeError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
         }
         finally
         {
@@ -555,6 +567,7 @@
         _exerciseStatus = ExerciseStatus.Idle;
         _lastCorrect = null;
         _submitError = null;
+        _completeError = null;
         _startError = null;
         _stage = LessonStage.Theory;
         _focusTheory = true;

@@ -554,6 +554,50 @@ public sealed class LessonTests : BunitContext
     }
 
     [Fact]
+    public void Lesson_CompleteFails_KeepsResultButton()
+    {
+        var exercise = Choice("Как поздороваться?", ["Good morning"]);
+        var page = RenderStarted(exercise);
+        WaitFor(page, "Good morning");
+
+        _api.PostJsonHandler = (_, _) => Task.FromResult<object?>(new SubmitAnswerResponse(
+            exercise.Id,
+            IsCorrect: true,
+            AnsweredCount: 1,
+            ExerciseCount: 1));
+
+        _api.PostAsyncHandler = url => url.EndsWith("/complete", StringComparison.Ordinal)
+            ? Task.FromException<object?>(new ApiException("Сервер недоступен", HttpStatusCode.InternalServerError, NoErrors))
+            : throw new InvalidOperationException($"Неожиданный POST {url}");
+
+        Click(page, "Good morning");
+        Click(page, "Ответить");
+        WaitFor(page, "Показать результат");
+
+        Click(page, "Показать результат");
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Не удалось показать результат", page.Markup);
+
+            // Ошибка завершения — не ошибка ответа: отвеченное упражнение остаётся закрытым.
+            Assert.DoesNotContain("Ответ не принят", page.Markup);
+            Assert.DoesNotContain("Исправить ответ", page.Markup);
+            Assert.Contains("Показать результат", page.Markup);
+            Assert.True(page.FindAll("button")
+                .First(button => button.TextContent.Trim() == "Ответить").HasAttribute("disabled"));
+        });
+
+        var before = CompleteCalls();
+        Click(page, "Повторить");
+
+        page.WaitForAssertion(() => Assert.Equal(before + 1, CompleteCalls()));
+    }
+
+    private int CompleteCalls()
+        => _api.PostedUrls.Count(url => url.EndsWith("/complete", StringComparison.Ordinal));
+
+    [Fact]
     public void CoursePage_LessonRows_LinkToPlayer()
     {
         var lesson = new LessonSummary(Guid.NewGuid(), "Hello!", 1, 5, Completed: false, BestScore: null, AttemptCount: 0);
