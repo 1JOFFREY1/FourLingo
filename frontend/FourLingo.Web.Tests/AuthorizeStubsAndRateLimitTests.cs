@@ -53,6 +53,26 @@ public sealed class AuthorizeStubsAndRateLimitTests : BunitContext
     }
 
     [Fact]
+    public void RedirectToLogin_AuthenticatedUserWithoutRole_ShowsForbiddenInsteadOfLogin()
+    {
+        var authStateProvider = new AuthStateProvider(new TokenStore(), new FakeAuthApiClient(), new FakeApiClient());
+        Services.AddSingleton(authStateProvider);
+
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("http://localhost/admin/courses");
+
+        var student = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.Role, "Student")],
+            authenticationType: "FourLingo"));
+
+        var page = Render<RedirectToLogin>(parameters => parameters
+            .Add(component => component.User, student));
+
+        Assert.Contains("Недостаточно прав", page.Markup);
+        Assert.DoesNotContain("/login", nav.Uri);
+    }
+
+    [Fact]
     public void ForgotPassword_On429_UsesApiExceptionExtensionsRateLimitMessage()
     {
         var retryAfter = TimeSpan.FromSeconds(42);
