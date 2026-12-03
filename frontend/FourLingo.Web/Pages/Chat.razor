@@ -108,7 +108,7 @@
                      role="log"
                      aria-live="polite"
                      aria-label="История диалога"
-                     class="flex max-h-[55vh] min-h-[240px] flex-col gap-fl-3 overflow-y-auto pr-fl-1">
+                     style="min-height: 15rem; max-height: 55vh;" class="flex flex-col gap-fl-3 overflow-y-auto pr-fl-1">
                     @if (_messages.Count == 0)
                     {
                         <p class="py-fl-6 text-center text-sm text-text-muted">
@@ -125,7 +125,7 @@
                                 <span class="mb-fl-1 text-xs text-text-muted">
                                     @(isUser ? "Вы" : "ИИ-собеседник")
                                 </span>
-                                <div class="max-w-[85%] rounded-fl-lg px-fl-4 py-fl-3 text-sm leading-relaxed @(isUser ? "bg-brand-600 text-white" : "border border-border bg-surface-subtle text-text")">
+                                <div class="max-w-xl rounded-fl-lg px-fl-4 py-fl-3 text-sm leading-relaxed @(isUser ? "bg-brand-600 text-white" : "border border-border bg-surface-subtle text-text")">
                                     @message.Text
                                 </div>
                             </div>
@@ -159,7 +159,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-fl-2 text-xs text-text-muted">
                         @if (!string.IsNullOrEmpty(_validationError))
                         {
-                            <span class="text-danger-600" role="alert">@_validationError</span>
+                            <span class="text-text-danger" role="alert">@_validationError</span>
                         }
                         else
                         {
@@ -543,4 +543,5 @@
 
     private sealed record ConversationInfo(Guid Id, string Scenario, string Title);
 }
+
 
