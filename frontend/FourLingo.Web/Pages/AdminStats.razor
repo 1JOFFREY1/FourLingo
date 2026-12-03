@@ -1,0 +1,536 @@
+﻿@page "/admin/stats"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Globalization
+@inject IApiClient Api
+
+<PageTitle>Статистика — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div class="flex flex-wrap items-start justify-between gap-fl-4">
+        <div>
+            <h1>Статистика</h1>
+            <p class="mt-fl-2 text-text-muted">
+                Активность учеников, прохождения уроков и частые ошибки по локальным суткам пользователей.
+            </p>
+        </div>
+        <NavLink href="/admin/courses"
+                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← К курсам
+        </NavLink>
+    </div>
+
+    @* 1. Обзор *@
+    <section aria-labelledby="stats-overview-heading" class="flex flex-col gap-fl-4">
+        <div class="flex items-center justify-between gap-fl-2">
+            <h2 id="stats-overview-heading" class="text-lg font-semibold">Обзор активности</h2>
+        </div>
+
+        @switch (_overviewStatus)
+        {
+            case LoadStatus.Loading:
+                <div class="flex items-center gap-fl-2 text-text-muted">
+                    <Spinner Size="ControlSize.Small" Label="Загружаем обзор статистики…" />
+                    <span>Загружаем обзор статистики…</span>
+                </div>
+                break;
+
+            case LoadStatus.Error:
+                <Card>
+                    <div class="flex flex-col items-start gap-fl-3">
+                        <Alert Variant="AlertVariant.Danger"
+                               Title="Не удалось загрузить обзор статистики"
+                               Message="@_overviewError" />
+                        <Button Variant="ButtonVariant.Secondary" OnClick="LoadOverviewAsync">Повторить</Button>
+                    </div>
+                </Card>
+                break;
+
+            case LoadStatus.Success when _overview is not null:
+                <div class="grid grid-cols-1 gap-fl-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Card Eyebrow="Аккаунты" Title="@_overview.TotalUsers.ToString(CultureInfo.InvariantCulture)">
+                        <p class="text-xs text-text-muted">Всего зарегистрировано (включая Admin)</p>
+                    </Card>
+                    <Card Eyebrow="Активные" Title="@_overview.ActiveToday.ToString(CultureInfo.InvariantCulture)">
+                        <p class="text-xs text-text-muted">
+                            Сегодня · 7 дн: @_overview.ActiveLast7Days · 30 дн: @_overview.ActiveLast30Days
+                        </p>
+                    </Card>
+                    <Card Eyebrow="Прохождения" Title="@_overview.CompletedLessonsToday.ToString(CultureInfo.InvariantCulture)">
+                        <p class="text-xs text-text-muted">
+                            Сегодня · 7 дн: @_overview.CompletedLessonsLast7Days · 30 дн: @_overview.CompletedLessonsLast30Days
+                        </p>
+                    </Card>
+                    <Card Eyebrow="За 30 дней" Title="@_overview.CompletedLessonsLast30Days.ToString(CultureInfo.InvariantCulture)">
+                        <p class="text-xs text-text-muted">
+                            Завершённых попыток (включая повторные)
+                        </p>
+                    </Card>
+                </div>
+
+                <Card Eyebrow="Сравнение окон" Title="Активные ученики и прохождения по периодам">
+                    <div class="flex flex-col gap-fl-4">
+                        <svg viewBox="0 0 360 120"
+                             role="img"
+                             aria-label="Сравнительная диаграмма активности и прохождений за сегодня, 7 дней и 30 дней"
+                             class="h-32 w-full">
+                            @{
+                                var maxMetric = Math.Max(1, new[]
+                                {
+                                    _overview.ActiveToday,
+                                    _overview.ActiveLast7Days,
+                                    _overview.ActiveLast30Days,
+                                    _overview.CompletedLessonsToday,
+                                    _overview.CompletedLessonsLast7Days,
+                                    _overview.CompletedLessonsLast30Days
+                                }.Max());
+
+                                var bars = new (string Label, int Active, int Completed, int X)[]
+                                {
+                                    ("Сегодня", _overview.ActiveToday, _overview.CompletedLessonsToday, 24),
+                                    ("7 дней", _overview.ActiveLast7Days, _overview.CompletedLessonsLast7Days, 144),
+                                    ("30 дней", _overview.ActiveLast30Days, _overview.CompletedLessonsLast30Days, 264)
+                                };
+                            }
+
+                            @foreach (var bar in bars)
+                            {
+                                var activeHeight = (int)Math.Round(bar.Active * 76.0 / maxMetric);
+                                var completedHeight = (int)Math.Round(bar.Completed * 76.0 / maxMetric);
+                                var activeY = 92 - activeHeight;
+                                var completedY = 92 - completedHeight;
+
+                                <rect x="@bar.X" y="@activeY" width="28" height="@activeHeight" rx="4" fill="var(--fl-color-brand-600, #2563eb)" />
+                                <rect x="@(bar.X + 34)" y="@completedY" width="28" height="@completedHeight" rx="4" fill="var(--fl-color-brand-300, #93c5fd)" />
+                                <svg:text x="@(bar.X + 31)" y="110" text-anchor="middle" font-size="11" fill="currentColor">@bar.Label</svg:text>
+                            }
+                        </svg>
+
+                        <div class="flex flex-wrap gap-fl-4 text-xs text-text-muted">
+                            <span class="inline-flex items-center gap-fl-2">
+                                <span class="inline-block h-2.5 w-2.5 rounded-full bg-brand-600" aria-hidden="true"></span>
+                                Активные пользователи
+                            </span>
+                            <span class="inline-flex items-center gap-fl-2">
+                                <span class="inline-block h-2.5 w-2.5 rounded-full bg-brand-300" aria-hidden="true"></span>
+                                Завершённые уроки
+                            </span>
+                        </div>
+                    </div>
+                </Card>
+                break;
+        }
+    </section>
+
+    @* 2. Прохождения по урокам *@
+    <section aria-labelledby="stats-lessons-heading" class="flex flex-col gap-fl-4">
+        <div class="flex flex-wrap items-end justify-between gap-fl-3">
+            <div>
+                <h2 id="stats-lessons-heading" class="text-lg font-semibold">Прохождения по урокам</h2>
+                <p class="mt-fl-1 text-xs text-text-muted">
+                    Отсортировано по количеству завершений на сервере. Снятые курсы помечены как «Черновик».
+                </p>
+            </div>
+
+            <form class="flex items-end gap-fl-2"
+                  @onsubmit="ApplyLessonsLimitAsync"
+                  @onsubmit:preventDefault
+                  novalidate>
+                <div class="w-36">
+                    <Input Id="lessons-limit-input"
+                           Label="Лимит (1–100)"
+                           @bind-Value="_lessonsLimitInput"
+                           ErrorText="@_lessonsLimitError" />
+                </div>
+                <div class="pb-fl-1">
+                    <Button Type="submit"
+                            Variant="ButtonVariant.Secondary"
+                            Size="ControlSize.Small"
+                            IsLoading="_lessonsStatus == LoadStatus.Loading">
+                        Применить
+                    </Button>
+                </div>
+            </form>
+        </div>
+
+        @switch (_lessonsStatus)
+        {
+            case LoadStatus.Loading:
+                <div class="flex items-center gap-fl-2 text-text-muted">
+                    <Spinner Size="ControlSize.Small" Label="Загружаем статистику уроков…" />
+                    <span>Загружаем статистику уроков…</span>
+                </div>
+                break;
+
+            case LoadStatus.Error:
+                <Card>
+                    <div class="flex flex-col items-start gap-fl-3">
+                        <Alert Variant="AlertVariant.Danger"
+                               Title="Не удалось загрузить статистику уроков"
+                               Message="@_lessonsError" />
+                        <Button Variant="ButtonVariant.Secondary" OnClick="ReloadLessonsAsync">Повторить</Button>
+                    </div>
+                </Card>
+                break;
+
+            case LoadStatus.Success when _lessons.Count == 0:
+                <EmptyState Title="Пока нет завершённых попыток"
+                            Description="Курсов пока нет или ученики ещё не начинали ни один урок." />
+                break;
+
+            case LoadStatus.Success:
+                <ul class="flex flex-col gap-fl-3" aria-label="Статистика прохождений по урокам">
+                    @foreach (var item in _lessons)
+                    {
+                        <li>
+                            <Card Eyebrow="@($"{item.CourseTitle} · {item.ModuleTitle}")" Title="@item.Title">
+                                <ChildContent>
+                                    <div class="mb-fl-3 flex flex-wrap items-center gap-fl-2">
+                                        @if (!item.CourseIsPublished)
+                                        {
+                                            <Badge Variant="BadgeVariant.Neutral" HasDot="true">Черновик</Badge>
+                                        }
+                                        else
+                                        {
+                                            <Badge Variant="BadgeVariant.Success" HasDot="true">Опубликован</Badge>
+                                        }
+                                    </div>
+
+                                    <dl class="grid grid-cols-2 gap-fl-3 text-sm sm:grid-cols-4">
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Начато</dt>
+                                            <dd class="font-medium">@item.StartedCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Завершено</dt>
+                                            <dd class="font-medium">@item.CompletedCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Сдано</dt>
+                                            <dd class="font-medium">@item.PassedCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Средний балл</dt>
+                                            <dd class="font-medium">@(item.AverageScore is { } avg ? $"{avg}%" : "—")</dd>
+                                        </div>
+                                    </dl>
+
+                                    <p class="mt-fl-3 text-xs text-text-muted">
+                                        Последнее завершение:
+                                        @(item.LastCompletedAtUtc is { } last
+                                            ? last.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+                                            : "—")
+                                    </p>
+                                </ChildContent>
+                            </Card>
+                        </li>
+                    }
+                </ul>
+                break;
+        }
+    </section>
+
+    @* 3. Частые ошибки по темам *@
+    <section aria-labelledby="stats-errors-heading" class="flex flex-col gap-fl-4">
+        <div class="flex flex-wrap items-end justify-between gap-fl-3">
+            <div>
+                <h2 id="stats-errors-heading" class="text-lg font-semibold">Частые ошибки по темам</h2>
+                <p class="mt-fl-1 text-xs text-text-muted">
+                    Отсортировано по количеству ошибок. Метка «Слабая тема» определяется сервером.
+                </p>
+            </div>
+
+            <form class="flex items-end gap-fl-2"
+                  @onsubmit="ApplyErrorsLimitAsync"
+                  @onsubmit:preventDefault
+                  novalidate>
+                <div class="w-36">
+                    <Input Id="errors-limit-input"
+                           Label="Лимит (1–100)"
+                           @bind-Value="_errorsLimitInput"
+                           ErrorText="@_errorsLimitError" />
+                </div>
+                <div class="pb-fl-1">
+                    <Button Type="submit"
+                            Variant="ButtonVariant.Secondary"
+                            Size="ControlSize.Small"
+                            IsLoading="_errorsStatus == LoadStatus.Loading">
+                        Применить
+                    </Button>
+                </div>
+            </form>
+        </div>
+
+        @switch (_errorsStatus)
+        {
+            case LoadStatus.Loading:
+                <div class="flex items-center gap-fl-2 text-text-muted">
+                    <Spinner Size="ControlSize.Small" Label="Загружаем статистику ошибок…" />
+                    <span>Загружаем статистику ошибок…</span>
+                </div>
+                break;
+
+            case LoadStatus.Error:
+                <Card>
+                    <div class="flex flex-col items-start gap-fl-3">
+                        <Alert Variant="AlertVariant.Danger"
+                               Title="Не удалось загрузить статистику ошибок"
+                               Message="@_errorsError" />
+                        <Button Variant="ButtonVariant.Secondary" OnClick="ReloadErrorsAsync">Повторить</Button>
+                    </div>
+                </Card>
+                break;
+
+            case LoadStatus.Success when _topicErrors.Count == 0:
+                <EmptyState Title="Ошибок нет"
+                            Description="По темам пока не зафиксировано ни одной ошибки." />
+                break;
+
+            case LoadStatus.Success:
+                <ul class="flex flex-col gap-fl-3" aria-label="Статистика ошибок по темам">
+                    @foreach (var topic in _topicErrors)
+                    {
+                        <li>
+                            <Card Eyebrow="@topic.TagCode" Title="@topic.TagName">
+                                <ChildContent>
+                                    <div class="mb-fl-3 flex flex-wrap items-center gap-fl-2">
+                                        @if (topic.Weak)
+                                        {
+                                            <Badge Variant="BadgeVariant.Warning" HasDot="true">Слабая тема</Badge>
+                                        }
+                                    </div>
+
+                                    <dl class="grid grid-cols-2 gap-fl-3 text-sm sm:grid-cols-4">
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Ответов</dt>
+                                            <dd class="font-medium">@topic.AnsweredCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Верно</dt>
+                                            <dd class="font-medium">@topic.CorrectCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Ошибок</dt>
+                                            <dd class="font-medium">@topic.IncorrectCount</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs text-text-muted">Точность</dt>
+                                            <dd class="font-medium">@topic.AccuracyPercent%</dd>
+                                        </div>
+                                    </dl>
+
+                                    <div class="mt-fl-3">
+                                        <ProgressBar Label="Точность"
+                                                     Value="@topic.AccuracyPercent"
+                                                     Max="100"
+                                                     ShowValue="true"
+                                                     Size="ControlSize.Small" />
+                                    </div>
+                                </ChildContent>
+                            </Card>
+                        </li>
+                    }
+                </ul>
+                break;
+        }
+    </section>
+</div>
+
+@code {
+    private const int DefaultLimit = 20;
+
+    private StatsOverview? _overview;
+    private LoadStatus _overviewStatus = LoadStatus.Loading;
+    private string? _overviewError;
+
+    private IReadOnlyList<LessonStatsItem> _lessons = [];
+    private LoadStatus _lessonsStatus = LoadStatus.Loading;
+    private string? _lessonsError;
+    private int _lessonsLimit = DefaultLimit;
+    private string? _lessonsLimitInput = "20";
+    private string? _lessonsLimitError;
+
+    private IReadOnlyList<TopicErrorStatsItem> _topicErrors = [];
+    private LoadStatus _errorsStatus = LoadStatus.Loading;
+    private string? _errorsError;
+    private int _errorsLimit = DefaultLimit;
+    private string? _errorsLimitInput = "20";
+    private string? _errorsLimitError;
+
+    protected override Task OnInitializedAsync()
+        => Task.WhenAll(
+            LoadOverviewAsync(),
+            LoadLessonsAsync(_lessonsLimit),
+            LoadErrorsAsync(_errorsLimit));
+
+    private async Task LoadOverviewAsync()
+    {
+        _overviewStatus = LoadStatus.Loading;
+        _overviewError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.GetJsonAsync<StatsOverview>("api/v1/admin/stats/overview", cts.Token);
+            if (response is null)
+            {
+                _overviewError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _overviewStatus = LoadStatus.Error;
+                return;
+            }
+
+            _overview = response;
+            _overviewStatus = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _overviewError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _overviewStatus = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _overviewError = ex.Message;
+            _overviewStatus = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _overviewError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _overviewStatus = LoadStatus.Error;
+        }
+    }
+
+    private async Task ApplyLessonsLimitAsync()
+    {
+        _lessonsLimitError = null;
+
+        if (!int.TryParse(_lessonsLimitInput?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) || limit is < 1 or > 100)
+        {
+            _lessonsLimitError = "Укажите число от 1 до 100.";
+            return;
+        }
+
+        await LoadLessonsAsync(limit);
+    }
+
+    private async Task LoadLessonsAsync(int limit)
+    {
+        _lessonsStatus = LoadStatus.Loading;
+        _lessonsError = null;
+        _lessonsLimitError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.GetJsonAsync<LessonStatsResponse>(
+                $"api/v1/admin/stats/lessons?limit={limit}",
+                cts.Token);
+            if (response is null)
+            {
+                _lessonsError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _lessonsStatus = LoadStatus.Error;
+                return;
+            }
+
+            _lessons = response.Items;
+            _lessonsLimit = limit;
+            _lessonsLimitInput = limit.ToString(CultureInfo.InvariantCulture);
+            _lessonsStatus = LoadStatus.Success;
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            _lessonsLimitError = ExtractFieldError(ex, "limit");
+            _lessonsStatus = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _lessonsError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _lessonsStatus = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _lessonsError = ex.Message;
+            _lessonsStatus = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _lessonsError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _lessonsStatus = LoadStatus.Error;
+        }
+    }
+
+    private Task ReloadLessonsAsync() => LoadLessonsAsync(_lessonsLimit);
+
+    private async Task ApplyErrorsLimitAsync()
+    {
+        _errorsLimitError = null;
+
+        if (!int.TryParse(_errorsLimitInput?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) || limit is < 1 or > 100)
+        {
+            _errorsLimitError = "Укажите число от 1 до 100.";
+            return;
+        }
+
+        await LoadErrorsAsync(limit);
+    }
+
+    private async Task LoadErrorsAsync(int limit)
+    {
+        _errorsStatus = LoadStatus.Loading;
+        _errorsError = null;
+        _errorsLimitError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.GetJsonAsync<TopicErrorStatsResponse>(
+                $"api/v1/admin/stats/errors?limit={limit}",
+                cts.Token);
+            if (response is null)
+            {
+                _errorsError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _errorsStatus = LoadStatus.Error;
+                return;
+            }
+
+            _topicErrors = response.Items;
+            _errorsLimit = limit;
+            _errorsLimitInput = limit.ToString(CultureInfo.InvariantCulture);
+            _errorsStatus = LoadStatus.Success;
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            _errorsLimitError = ExtractFieldError(ex, "limit");
+            _errorsStatus = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _errorsError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _errorsStatus = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _errorsError = ex.Message;
+            _errorsStatus = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _errorsError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _errorsStatus = LoadStatus.Error;
+        }
+    }
+
+    private Task ReloadErrorsAsync() => LoadErrorsAsync(_errorsLimit);
+
+    private static string ExtractFieldError(ApiException ex, string field)
+    {
+        foreach (var (key, messages) in ex.Errors)
+        {
+            if (string.Equals(key, field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return ex.Message;
+    }
+}
+

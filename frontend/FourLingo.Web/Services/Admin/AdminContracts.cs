@@ -115,3 +115,68 @@ public sealed record ExerciseOptionRequest(int Order, string? Text, bool IsCorre
 
 /// <summary>Элемент GET /admin/tags (§7.1). Используется для выбора тем упражнения.</summary>
 public sealed record TopicTagAdmin(Guid Id, string Code, string Name, int ExerciseCount);
+
+// §8. Пользователи и роли
+
+/// <summary>Пользователь в админ-API: GET /admin/users, GET /admin/users/{id}, PATCH /admin/users/{id}/role (§8.1–§8.3).</summary>
+public sealed record AdminUser(
+    Guid Id,
+    string Email,
+    string? DisplayName,
+    int Level,
+    string Role,
+    DateTimeOffset CreatedAtUtc,
+    string? TimeZoneId);
+
+/// <summary>Пагинированный ответ GET /api/v1/admin/users (§8.1).</summary>
+public sealed record AdminUsersPage(
+    IReadOnlyList<AdminUser> Items,
+    int Page,
+    int PageSize,
+    int TotalCount);
+
+/// <summary>Тело PATCH /api/v1/admin/users/{userId}/role (§8.3).</summary>
+public sealed record SetUserRoleRequest(string Role);
+
+// §9. Статистика
+
+/// <summary>Обзор активности и прохождений: GET /api/v1/admin/stats/overview (§9.1).</summary>
+public sealed record StatsOverview(
+    int TotalUsers,
+    int ActiveToday,
+    int ActiveLast7Days,
+    int ActiveLast30Days,
+    int CompletedLessonsToday,
+    int CompletedLessonsLast7Days,
+    int CompletedLessonsLast30Days);
+
+/// <summary>Статистика по уроку: элемент GET /api/v1/admin/stats/lessons (§9.2).</summary>
+public sealed record LessonStatsItem(
+    Guid LessonId,
+    Guid CourseId,
+    Guid ModuleId,
+    string Title,
+    string CourseTitle,
+    string ModuleTitle,
+    bool CourseIsPublished,
+    int StartedCount,
+    int CompletedCount,
+    int PassedCount,
+    int? AverageScore,
+    DateTimeOffset? LastCompletedAtUtc);
+
+/// <summary>Ответ GET /api/v1/admin/stats/lessons (§9.2).</summary>
+public sealed record LessonStatsResponse(IReadOnlyList<LessonStatsItem> Items);
+
+/// <summary>Статистика ошибок по тегу: элемент GET /api/v1/admin/stats/errors (§9.3).</summary>
+public sealed record TopicErrorStatsItem(
+    string TagCode,
+    string TagName,
+    int AnsweredCount,
+    int CorrectCount,
+    int IncorrectCount,
+    int AccuracyPercent,
+    bool Weak);
+
+/// <summary>Ответ GET /api/v1/admin/stats/errors (§9.3).</summary>
+public sealed record TopicErrorStatsResponse(IReadOnlyList<TopicErrorStatsItem> Items);
