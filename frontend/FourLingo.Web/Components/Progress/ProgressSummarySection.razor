@@ -63,9 +63,11 @@
         _status = LoadStatus.Loading;
         _error = null;
 
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
         try
         {
-            var summary = await Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary");
+            var summary = await Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary", cts.Token);
             if (summary is null)
             {
                 _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
@@ -75,6 +77,11 @@
 
             _summary = summary;
             _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
         }
         catch (ApiException ex)
         {
