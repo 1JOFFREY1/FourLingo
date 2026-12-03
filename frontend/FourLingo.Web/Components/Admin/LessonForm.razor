@@ -1,0 +1,131 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+
+<form class="flex flex-col gap-fl-3" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    <Input Id="lesson-title"
+           Label="Название урока"
+           @bind-Value="_title"
+           IsRequired="true"
+           ErrorText="@ErrorFor(nameof(LessonAdminRequest.Title))"
+           HelperText="До 160 символов." />
+
+    <Input Id="lesson-order"
+           Label="Порядок"
+           Type="number"
+           @bind-Value="_order"
+           IsRequired="true"
+           min="1"
+           ErrorText="@ErrorFor(nameof(LessonAdminRequest.Order))"
+           HelperText="Целое число от 1. В одном модуле порядок не повторяется." />
+
+    <Textarea Id="lesson-theory"
+              Label="Теория"
+              @bind-Value="_theory"
+              Rows="5"
+              ErrorText="@ErrorFor(nameof(LessonAdminRequest.Theory))"
+              HelperText="Необязательно. До 10000 символов." />
+
+    <div>
+        <Button Type="submit" IsLoading="IsBusy">@SubmitText</Button>
+    </div>
+</form>
+
+@code {
+    private const int TitleMaxLength = 160;
+    private const int TheoryMaxLength = 10_000;
+
+    [Parameter] public string? InitialTitle { get; set; }
+
+    [Parameter] public int InitialOrder { get; set; } = 1;
+
+    [Parameter] public string? InitialTheory { get; set; }
+
+    [Parameter] public string SubmitText { get; set; } = "Сохранить";
+
+    [Parameter] public bool IsBusy { get; set; }
+
+    /// <summary>Ошибки из ProblemDetails (400 validation_error / 409 order_conflict) по полям.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
+
+    [Parameter] public EventCallback<LessonAdminRequest> OnSubmitted { get; set; }
+
+    private readonly Dictionary<string, string> _clientErrors = new(StringComparer.OrdinalIgnoreCase);
+
+    private string? _title;
+    private string? _order;
+    private string? _theory;
+
+    protected override void OnInitialized()
+    {
+        _title = InitialTitle;
+        _order = InitialOrder.ToString(CultureInfo.InvariantCulture);
+        _theory = InitialTheory;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _clientErrors.Clear();
+
+        var title = _title?.Trim() ?? string.Empty;
+        var theory = _theory?.Trim();
+
+        if (title.Length == 0)
+        {
+            _clientErrors[nameof(LessonAdminRequest.Title)] = "Укажите название урока.";
+        }
+        else if (title.Length > TitleMaxLength)
+        {
+            _clientErrors[nameof(LessonAdminRequest.Title)] = $"Название не длиннее {TitleMaxLength} символов.";
+        }
+
+        if (theory?.Length > TheoryMaxLength)
+        {
+            _clientErrors[nameof(LessonAdminRequest.Theory)] =
+                $"Теория не длиннее {TheoryMaxLength} символов.";
+        }
+
+        if (!int.TryParse(_order, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) || order < 1)
+        {
+            _clientErrors[nameof(LessonAdminRequest.Order)] = "Укажите целое число от 1.";
+            order = 0;
+        }
+
+        if (_clientErrors.Count > 0)
+        {
+            return;
+        }
+
+        await OnSubmitted.InvokeAsync(new LessonAdminRequest(
+            title,
+            order,
+            string.IsNullOrEmpty(theory) ? null : theory));
+    }
+
+    private string? ErrorFor(string field)
+    {
+        if (_clientErrors.TryGetValue(field, out var clientMessage))
+        {
+            return clientMessage;
+        }
+
+        if (ServerErrors is null)
+        {
+            return null;
+        }
+
+        foreach (var (key, messages) in ServerErrors)
+        {
+            if (string.Equals(key, field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return null;
+    }
+}
