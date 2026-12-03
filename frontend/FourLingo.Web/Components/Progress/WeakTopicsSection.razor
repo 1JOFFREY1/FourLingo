@@ -1,0 +1,101 @@
+@namespace FourLingo.Web.Components
+@inject IApiClient Api
+
+<section class="flex flex-col gap-fl-4" aria-label="Слабые темы">
+    <h2 class="text-lg font-semibold">Слабые темы</h2>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" />
+                <span>Загружаем точность по темам…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить темы" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _weak.Count == 0:
+            <EmptyState Title="Слабых тем нет"
+                        Description="Тема попадает сюда, когда точность по ней ниже порога. Пока таких тем нет — проходите уроки дальше." />
+            break;
+
+        case LoadStatus.Success:
+            <p class="text-sm text-text-muted">
+                Точность ниже порога — сервер помечает тему как слабую, здесь она и отсортирована по возрастанию точности.
+            </p>
+            <ul class="flex flex-col gap-fl-3">
+                @foreach (var topic in _weak)
+                {
+                    <li>
+                        <Card Title="@topic.Name">
+                            <ChildContent>
+                                <ProgressBar Label="@($"Точность темы {topic.Name}")"
+                                             Value="topic.AccuracyPercent"
+                                             ShowValue="true"
+                                             Size="ControlSize.Small" />
+                                <p class="mt-fl-2 text-sm text-text-muted">
+                                    Верно @topic.CorrectCount из @topic.AnsweredCount
+                                </p>
+                            </ChildContent>
+                            <Footer>
+                                <Badge Variant="BadgeVariant.Danger">Слабая тема</Badge>
+                            </Footer>
+                        </Card>
+                    </li>
+                }
+            </ul>
+            break;
+    }
+</section>
+
+@code {
+    private IReadOnlyList<TopicAccuracy> _weak = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var response = await Api.GetJsonAsync<TopicsResponse>("api/v1/progress/topics", cts.Token);
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            // Порог слабости (accuracy < 60 при answeredCount >= 5) считает бэкенд, клиент только показывает флаг weak.
+            _weak = response.Topics.Where(topic => topic.Weak).ToList();
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+}
