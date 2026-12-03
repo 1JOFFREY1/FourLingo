@@ -12,7 +12,13 @@ internal sealed class FakeApiClient : Services.IApiClient
 
     public Func<string, Task<object?>>? PostAsyncHandler { get; set; }
 
+    public Func<string, object?, Task<object?>>? PutJsonHandler { get; set; }
+
     public List<string> PostedUrls { get; } = new();
+
+    public List<string> PutUrls { get; } = new();
+
+    public List<object?> PutRequests { get; } = new();
 
     public List<object?> PostedRequests { get; } = new();
 
@@ -77,9 +83,18 @@ internal sealed class FakeApiClient : Services.IApiClient
         return (TResponse?)value;
     }
 
-    public Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
+    public async Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
         string url,
         TRequest body,
         CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException("PutJsonAsync не настроен в этом тесте.");
+    {
+        PutUrls.Add(url);
+        PutRequests.Add(body);
+
+        var value = PutJsonHandler is null
+            ? throw new InvalidOperationException("PutJsonAsync не настроен в этом тесте.")
+            : await PutJsonHandler(url, body);
+
+        return (TResponse?)value;
+    }
 }
