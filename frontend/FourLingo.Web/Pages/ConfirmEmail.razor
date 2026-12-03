@@ -120,7 +120,7 @@
         catch (ApiException ex)
         {
             _resendResult = ex.StatusCode == HttpStatusCode.TooManyRequests
-                ? "Слишком много запросов. Попробуйте позже."
+                ? ex.ToRateLimitMessage()
                 : ex.Message;
         }
         catch (HttpRequestException)

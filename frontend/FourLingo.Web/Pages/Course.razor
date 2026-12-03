@@ -83,7 +83,10 @@
                                         {
                                             <li class="flex flex-wrap items-center justify-between gap-fl-2">
                                                 <div class="min-w-0">
-                                                    <p class="font-semibold">@($"{lesson.Order}. {lesson.Title}")</p>
+                                                    <a href="@LessonHref(lesson)"
+                                                       class="font-semibold text-brand-600 hover:text-brand-700">
+                                                        @($"{lesson.Order}. {lesson.Title}")
+                                                    </a>
                                                     <p class="text-sm text-text-muted">
                                                         @RussianPlural.Format(lesson.ExerciseCount, "упражнение", "упражнения", "упражнений")
                                                     </p>
@@ -101,6 +104,9 @@
                                                     {
                                                         <Badge Variant="BadgeVariant.Neutral">Не пройден</Badge>
                                                     }
+                                                    <a href="@LessonHref(lesson)" class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                                                        @(lesson.Completed ? "Пройти снова" : "Начать")
+                                                    </a>
                                                 </div>
                                             </li>
                                         }
@@ -124,6 +130,8 @@
     private bool _isCourseMissing;
 
     private string PageTitleText => _course is null ? "Курс — FourLingo" : $"{_course.Title} — FourLingo";
+
+    private static string LessonHref(LessonSummary lesson) => $"/lessons/{lesson.Id}";
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

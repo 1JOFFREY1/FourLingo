@@ -16,6 +16,8 @@ public interface IApiClient
         TRequest body,
         CancellationToken cancellationToken = default);
 
+    Task<TResponse?> PostAsync<TResponse>(string url, CancellationToken cancellationToken = default);
+
     Task<TResponse?> PatchJsonAsync<TRequest, TResponse>(
         string url,
         TRequest body,
