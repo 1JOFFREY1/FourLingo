@@ -52,6 +52,11 @@ public sealed class AuthStateProvider : AuthenticationStateProvider
 
             Authenticate(profile.Id, profile.Email, profile.DisplayName, profile.Roles);
         }
+        catch (ApiException ex) when (ex.IsTransient())
+        {
+            // Временный сбой сервера при восстановлении сессии — не разлогиниваем:
+            // токен остаётся, при следующем обращении повторим refresh.
+        }
         catch (ApiException)
         {
             _tokens.Set(null);
