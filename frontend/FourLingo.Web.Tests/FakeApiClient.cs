@@ -14,6 +14,8 @@ internal sealed class FakeApiClient : Services.IApiClient
 
     public Func<string, object?, Task<object?>>? PutJsonHandler { get; set; }
 
+    public Func<string, Task>? DeleteHandler { get; set; }
+
     public List<string> PostedUrls { get; } = new();
 
     public List<string> PutUrls { get; } = new();
@@ -23,6 +25,8 @@ internal sealed class FakeApiClient : Services.IApiClient
     public List<object?> PostedRequests { get; } = new();
 
     public List<object?> PatchedRequests { get; } = new();
+
+    public List<string> DeletedUrls { get; } = new();
 
     public async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken = default)
     {
@@ -96,5 +100,15 @@ internal sealed class FakeApiClient : Services.IApiClient
             : await PutJsonHandler(url, body);
 
         return (TResponse?)value;
+    }
+
+    public async Task DeleteAsync(string url, CancellationToken cancellationToken = default)
+    {
+        DeletedUrls.Add(url);
+
+        if (DeleteHandler is not null)
+        {
+            await DeleteHandler(url);
+        }
     }
 }

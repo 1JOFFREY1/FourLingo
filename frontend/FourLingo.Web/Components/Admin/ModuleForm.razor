@@ -1,0 +1,131 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+
+<form class="flex flex-col gap-fl-3" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    <Input Id="module-title"
+           Label="Название модуля"
+           @bind-Value="_title"
+           IsRequired="true"
+           ErrorText="@ErrorFor(nameof(ModuleAdminRequest.Title))"
+           HelperText="До 160 символов." />
+
+    <Textarea Id="module-description"
+              Label="Описание"
+              @bind-Value="_description"
+              Rows="3"
+              ErrorText="@ErrorFor(nameof(ModuleAdminRequest.Description))"
+              HelperText="Необязательно. До 1000 символов." />
+
+    <Input Id="module-order"
+           Label="Порядок"
+           Type="number"
+           @bind-Value="_order"
+           IsRequired="true"
+           min="1"
+           ErrorText="@ErrorFor(nameof(ModuleAdminRequest.Order))"
+           HelperText="Целое число от 1. В одном курсе порядок не повторяется." />
+
+    <div>
+        <Button Type="submit" IsLoading="IsBusy">@SubmitText</Button>
+    </div>
+</form>
+
+@code {
+    private const int TitleMaxLength = 160;
+    private const int DescriptionMaxLength = 1000;
+
+    [Parameter] public string? InitialTitle { get; set; }
+
+    [Parameter] public string? InitialDescription { get; set; }
+
+    [Parameter] public int InitialOrder { get; set; } = 1;
+
+    [Parameter] public string SubmitText { get; set; } = "Сохранить";
+
+    [Parameter] public bool IsBusy { get; set; }
+
+    /// <summary>Ошибки из ProblemDetails (400 validation_error / 409 order_conflict) по полям.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
+
+    [Parameter] public EventCallback<ModuleAdminRequest> OnSubmitted { get; set; }
+
+    private readonly Dictionary<string, string> _clientErrors = new(StringComparer.OrdinalIgnoreCase);
+
+    private string? _title;
+    private string? _description;
+    private string? _order;
+
+    protected override void OnInitialized()
+    {
+        _title = InitialTitle;
+        _description = InitialDescription;
+        _order = InitialOrder.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _clientErrors.Clear();
+
+        var title = _title?.Trim() ?? string.Empty;
+        var description = _description?.Trim();
+
+        if (title.Length == 0)
+        {
+            _clientErrors[nameof(ModuleAdminRequest.Title)] = "Укажите название модуля.";
+        }
+        else if (title.Length > TitleMaxLength)
+        {
+            _clientErrors[nameof(ModuleAdminRequest.Title)] = $"Название не длиннее {TitleMaxLength} символов.";
+        }
+
+        if (description?.Length > DescriptionMaxLength)
+        {
+            _clientErrors[nameof(ModuleAdminRequest.Description)] =
+                $"Описание не длиннее {DescriptionMaxLength} символов.";
+        }
+
+        if (!int.TryParse(_order, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) || order < 1)
+        {
+            _clientErrors[nameof(ModuleAdminRequest.Order)] = "Укажите целое число от 1.";
+            order = 0;
+        }
+
+        if (_clientErrors.Count > 0)
+        {
+            return;
+        }
+
+        await OnSubmitted.InvokeAsync(new ModuleAdminRequest(
+            title,
+            string.IsNullOrEmpty(description) ? null : description,
+            order));
+    }
+
+    private string? ErrorFor(string field)
+    {
+        if (_clientErrors.TryGetValue(field, out var clientMessage))
+        {
+            return clientMessage;
+        }
+
+        if (ServerErrors is null)
+        {
+            return null;
+        }
+
+        foreach (var (key, messages) in ServerErrors)
+        {
+            if (string.Equals(key, field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return null;
+    }
+}
