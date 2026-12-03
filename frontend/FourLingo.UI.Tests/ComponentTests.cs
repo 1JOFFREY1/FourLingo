@@ -146,6 +146,20 @@ public sealed class ComponentTests : BunitContext
     }
 
     [Fact]
+    public void ProgressBar_ZeroMaxDoesNotDivideByZero()
+    {
+        var cut = Render<ProgressBar>(parameters => parameters
+            .Add(component => component.Label, "Урок")
+            .Add(component => component.Value, 0)
+            .Add(component => component.Max, 0)
+            .Add(component => component.ShowValue, true));
+
+        Assert.Equal("0%", cut.Find(".fl-progress__value").TextContent);
+        Assert.Contains("width: 0%", cut.Find(".fl-progress__fill").GetAttribute("style"));
+        Assert.Equal("0%", cut.Find("[role=progressbar]").GetAttribute("aria-valuetext"));
+    }
+
+    [Fact]
     public void Dialog_LinksDescriptionAndClosesOnBackdropClick()
     {
         var closed = false;
