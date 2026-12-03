@@ -4,7 +4,8 @@
         class="@CssClass"
         disabled="@(IsDisabled || IsLoading)"
         aria-busy="@(IsLoading ? "true" : null)"
-        @onclick="OnClick">
+        @onclick="OnClick"
+        @attributes="AdditionalAttributes">
     @if (IsLoading)
     {
         <Spinner Size="ControlSize.Small" />
@@ -29,6 +30,10 @@
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Дополнительные атрибуты: role, aria-*, data-* и другие.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     private string CssClass =>
         $"fl-button fl-button--{Variant.ToString().ToLowerInvariant()} fl-button--{Size.ToString().ToLowerInvariant()}" +

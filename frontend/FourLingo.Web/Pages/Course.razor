@@ -60,7 +60,7 @@
                 <ol class="flex flex-col gap-fl-4">
                     @foreach (var module in _course.Modules)
                     {
-                        <li>
+                        <li id="@($"module-{module.Id}")">
                             <Card Eyebrow="@($"Модуль {module.Order}")" Title="@module.Title">
                                 @if (!string.IsNullOrWhiteSpace(module.Description))
                                 {
