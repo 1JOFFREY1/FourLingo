@@ -313,8 +313,8 @@
     private static string? ExerciseKind(ExerciseType type)
         => ExerciseKinds.TryGetValue(type, out var kind) ? kind : null;
 
-    private static AnswerPayload PairPayload(Dictionary<string, string> matches)
-        => new(Pairs: [.. matches.Select(match => new AnswerPair(match.Key, match.Value))]);
+    private static AnswerPayload PairPayload(IReadOnlyList<MatchingPair> matches)
+        => new(Pairs: [.. matches.Select(match => new AnswerPair(match.Left, match.Right))]);
 
     private async Task LoadAsync()
     {

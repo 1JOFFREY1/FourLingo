@@ -88,7 +88,25 @@ public sealed class LessonTests : BunitContext
         => markup.Split(value, StringSplitOptions.None).Length - 1;
 
     private static void Click(IRenderedComponent<Lesson> page, string label)
-        => page.FindAll("button").First(button => button.TextContent.Trim() == label).Click();
+    {
+        var button = page.FindAll("button").FirstOrDefault(button => button.TextContent.Trim() == label);
+        if (button is not null)
+        {
+            button.Click();
+            return;
+        }
+
+        // Варианты выбора в ChoiceExercise — это нативные radio внутри label:
+        // кнопки с таким текстом нет, поэтому выбираем соответствующий переключатель.
+        var optionLabel = page.FindAll("label").FirstOrDefault(l => l.TextContent.Trim() == label);
+        if (optionLabel is not null)
+        {
+            optionLabel.QuerySelector("input[type=radio]")!.Change();
+            return;
+        }
+
+        throw new InvalidOperationException($"Не найдена кнопка или вариант выбора с текстом '{label}'");
+    }
 
     [Fact]
     public void Lesson_Loading_ShowsStatus()

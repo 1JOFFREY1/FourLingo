@@ -1,41 +1,42 @@
 @using FourLingo.UI.Models
 
-<div class="space-y-6" role="group" aria-label="Matching Exercise">
+<div class="space-y-6" role="group" aria-label="Упражнение на сопоставление">
     <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
     <div class="text-sm text-text-muted">Соедините пары, выбирая элемент слева и соответствующий ему элемент справа.</div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Левая колонка -->
-        <div class="space-y-3" role="list" aria-label="Left items">
+        <div class="space-y-3" role="group" aria-label="Слова и фразы">
             <div class="text-xs font-semibold text-text-muted uppercase">Слова / Фразы</div>
-            @foreach (var pair in Exercise.Pairs)
+            @for (var i = 0; i < Exercise.Pairs.Count; i++)
             {
-                var isSelected = SelectedLeft == pair.Left;
-                var isMatched = Matches.ContainsKey(pair.Left);
-                var matchedRight = isMatched ? Matches[pair.Left] : null;
+                var index = i;
+                var pair = Exercise.Pairs[index];
+                var isSelected = SelectedLeftIndex == index;
+                var isMatched = Matches.ContainsKey(index);
 
                 <button type="button"
-                        disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isMatched)"
-                        @onclick="() => SelectLeft(pair.Left)"
+                        disabled="@(IsLocked || isMatched)"
+                        @onclick="() => SelectLeft(index)"
                         class="@LeftButtonClass(isMatched, isSelected)">
                     <span>@pair.Left</span>
                     @if (isMatched)
                     {
-                        <span class="text-xs px-2 py-1 rounded-fl-sm bg-success text-success-strong font-bold">✓ @matchedRight</span>
+                        <span class="text-xs px-2 py-1 rounded-fl-sm bg-success text-success-strong font-bold">✓ @Matches[index]</span>
                     }
                 </button>
             }
         </div>
 
         <!-- Правая колонка -->
-        <div class="space-y-3" role="list" aria-label="Right items">
+        <div class="space-y-3" role="group" aria-label="Варианты перевода">
             <div class="text-xs font-semibold text-text-muted uppercase">Варианты перевода</div>
             @foreach (var right in ShuffledRight)
             {
                 var isUsed = Matches.Values.Contains(right);
 
                 <button type="button"
-                        disabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked || isUsed || string.IsNullOrEmpty(SelectedLeft))"
+                        disabled="@(IsLocked || isUsed || SelectedLeftIndex == null)"
                         @onclick="() => SelectRight(right)"
                         class="@RightButtonClass(isUsed)">
                     <span>@right</span>
@@ -58,14 +59,18 @@
 </div>
 
 @code {
-    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter, EditorRequired] public ExerciseDto Exercise { get; set; } = default!;
     [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
-    [Parameter] public EventCallback<Dictionary<string, string>> OnSubmitAnswer { get; set; }
+    [Parameter] public EventCallback<List<MatchingPair>> OnSubmitAnswer { get; set; }
 
     private List<string> ShuffledRight = new();
-    private string? SelectedLeft;
-    private Dictionary<string, string> Matches = new();
+
+    // Пары ключуются по индексу, а не по тексту: одинаковые левые фразы больше не затирают друг друга.
+    private Dictionary<int, string> Matches = new();
+    private int? SelectedLeftIndex;
     private Guid? _initializedFor;
+
+    private bool IsLocked => Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked;
 
     protected override void OnParametersSet()
     {
@@ -74,40 +79,43 @@
         _initializedFor = Exercise.Id;
         ShuffledRight = Exercise.Pairs.Select(p => p.Right).OrderBy(_ => Guid.NewGuid()).ToList();
         Matches.Clear();
-        SelectedLeft = null;
+        SelectedLeftIndex = null;
     }
 
-    private void SelectLeft(string left)
+    private void SelectLeft(int index)
     {
-        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
-        SelectedLeft = left;
+        if (IsLocked) return;
+        SelectedLeftIndex = index;
     }
 
     private void SelectRight(string right)
     {
-        if (string.IsNullOrEmpty(SelectedLeft)) return;
-        Matches[SelectedLeft] = right;
-        SelectedLeft = null;
+        if (SelectedLeftIndex is null) return;
+        Matches[SelectedLeftIndex.Value] = right;
+        SelectedLeftIndex = null;
     }
 
     private string LeftButtonClass(bool isMatched, bool isSelected) =>
-        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isMatched ? "border-border-strong bg-success text-success-strong" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border text-text")}";
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isMatched ? "border-border-strong bg-success text-success-strong" : isSelected ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm" : "border-border bg-surface hover:border-border-strong text-text")}";
 
     private string RightButtonClass(bool isUsed) =>
-        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isUsed ? "border-border bg-canvas text-text-muted opacity-60" : "border-border bg-surface hover:border-border text-text")}";
+        $"w-full p-4 rounded-fl-lg border-2 text-left transition-all font-medium flex items-center justify-between {(isUsed ? "border-border bg-canvas text-text-muted opacity-60" : "border-border bg-surface hover:border-border-strong text-text")}";
 
     private void ResetMatches()
     {
-        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
+        if (IsLocked) return;
         Matches.Clear();
-        SelectedLeft = null;
+        SelectedLeftIndex = null;
     }
 
     private async Task Submit()
     {
         if (Matches.Count >= Exercise.Pairs.Count && Status == ExerciseStatus.Idle)
         {
-            await OnSubmitAnswer.InvokeAsync(new Dictionary<string, string>(Matches));
+            var answer = Exercise.Pairs
+                .Select((pair, index) => new MatchingPair { Left = pair.Left, Right = Matches[index] })
+                .ToList();
+            await OnSubmitAnswer.InvokeAsync(answer);
         }
     }
 }

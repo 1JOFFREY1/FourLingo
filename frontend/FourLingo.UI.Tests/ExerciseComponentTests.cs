@@ -27,22 +27,23 @@ public class ExerciseComponentTests : BunitContext
             .Add(p => p.Exercise, exercise)
             .Add(p => p.OnSubmitAnswer, answer => submittedAnswer = answer));
 
-        // Act: click first option (Привет)
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Привет").Click();
+        // Act: choose the first option (Привет)
+        cut.Find($"input[type=radio][value='{optionId}']").Change();
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Ответить").Click();
 
         Assert.Equal(optionId, submittedAnswer);
     }
 
     [Fact]
-    public void ChoiceExercise_SelectedOptionShowsSelectedState()
+    public void ChoiceExercise_UsesNativeRadioGroupWithRussianLabel()
     {
+        var optionId = Guid.NewGuid();
         var exercise = new ExerciseDto
         {
             Prompt = "Translate 'Hello'",
             Options = new List<ExerciseOptionDto>
             {
-                new() { Id = Guid.NewGuid(), Text = "Привет" },
+                new() { Id = optionId, Text = "Привет" },
                 new() { Id = Guid.NewGuid(), Text = "Пока" }
             }
         };
@@ -50,11 +51,16 @@ public class ExerciseComponentTests : BunitContext
         var cut = Render<ChoiceExercise>(parameters => parameters
             .Add(p => p.Exercise, exercise));
 
-        // Act: click first option (Привет)
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Привет").Click();
+        // The options are a real radiogroup: native radios inside a fieldset.
+        Assert.Empty(cut.FindAll("[role='radiogroup']"));
+        var radios = cut.FindAll("input[type=radio]");
+        Assert.Equal(2, radios.Count);
 
-        // Assert: selected option switches to the primary (selected) variant
-        Assert.Contains(cut.FindAll("button.fl-button--primary"), b => b.TextContent.Trim() == "Привет");
+        // Act: choose the first option (Привет)
+        cut.Find($"input[type=radio][value='{optionId}']").Change();
+
+        // Assert: the matching radio becomes checked
+        Assert.True(cut.Find($"input[type=radio][value='{optionId}']").HasAttribute("checked"));
     }
 
     [Fact]
@@ -75,9 +81,46 @@ public class ExerciseComponentTests : BunitContext
     }
 
     [Fact]
-    public void MatchingExercise_SubmitsMatchesDictionary()
+    public void FillBlankExercise_SubmitsUserText()
     {
-        Dictionary<string, string>? submittedMatches = null;
+        string? submittedAnswer = null;
+        var exercise = new ExerciseDto { Prompt = "I ___ a student." };
+
+        var cut = Render<FillBlankExercise>(parameters => parameters
+            .Add(p => p.Exercise, exercise)
+            .Add(p => p.OnSubmitAnswer, answer => submittedAnswer = answer));
+
+        // Act
+        cut.Find("input").Input("am");
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Ответить").Click();
+
+        Assert.Equal("am", submittedAnswer);
+    }
+
+    [Fact]
+    public void AudioStubExercise_ShowsNoticeAndSubmitsUserText()
+    {
+        string? submittedAnswer = null;
+        var exercise = new ExerciseDto { Prompt = "Hello, my name is Anna." };
+
+        var cut = Render<AudioStubExercise>(parameters => parameters
+            .Add(p => p.Exercise, exercise)
+            .Add(p => p.OnSubmitAnswer, answer => submittedAnswer = answer));
+
+        // The non-functional play control was replaced with an explicit notice.
+        Assert.Contains("Аудио появится позже", cut.Markup);
+
+        // Act
+        cut.Find("input").Input("hello");
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Ответить").Click();
+
+        Assert.Equal("hello", submittedAnswer);
+    }
+
+    [Fact]
+    public void MatchingExercise_SubmitsMatchedPairs()
+    {
+        List<MatchingPair>? submittedMatches = null;
         var exercise = new ExerciseDto
         {
             Prompt = "Match items",
@@ -89,7 +132,7 @@ public class ExerciseComponentTests : BunitContext
 
         var cut = Render<MatchingExercise>(parameters => parameters
             .Add(p => p.Exercise, exercise)
-            .Add(p => p.OnSubmitAnswer, dict => submittedMatches = dict));
+            .Add(p => p.OnSubmitAnswer, pairs => submittedMatches = pairs));
 
         // Act
         cut.FindAll("button").First(b => b.TextContent.Trim() == "A").Click();
@@ -97,7 +140,40 @@ public class ExerciseComponentTests : BunitContext
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Ответить").Click();
 
         Assert.NotNull(submittedMatches);
-        Assert.Equal("1", submittedMatches!["A"]);
+        Assert.Single(submittedMatches!);
+        Assert.Equal("A", submittedMatches![0].Left);
+        Assert.Equal("1", submittedMatches![0].Right);
+    }
+
+    [Fact]
+    public void MatchingExercise_KeepsDuplicateLeftTextsDistinct()
+    {
+        List<MatchingPair>? submittedMatches = null;
+        var exercise = new ExerciseDto
+        {
+            Prompt = "Match items",
+            Pairs = new List<MatchingPair>
+            {
+                new MatchingPair { Left = "A", Right = "1" },
+                new MatchingPair { Left = "A", Right = "2" }
+            }
+        };
+
+        var cut = Render<MatchingExercise>(parameters => parameters
+            .Add(p => p.Exercise, exercise)
+            .Add(p => p.OnSubmitAnswer, pairs => submittedMatches = pairs));
+
+        // Act: match the two identical "A" rows to different right items
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "A").Click();
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "1").Click();
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "A").Click();
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "2").Click();
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Ответить").Click();
+
+        Assert.NotNull(submittedMatches);
+        Assert.Equal(2, submittedMatches!.Count);
+        Assert.Equal("1", submittedMatches![0].Right);
+        Assert.Equal("2", submittedMatches![1].Right);
     }
 
     [Fact]

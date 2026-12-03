@@ -1,6 +1,6 @@
 @using FourLingo.UI.Models
 
-<div class="space-y-6" role="group" aria-label="Translation Exercise">
+<div class="space-y-6" role="group" aria-label="Упражнение на перевод">
     <div class="space-y-2">
         <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Переведите предложение</span>
         <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
@@ -24,7 +24,7 @@
 </div>
 
 @code {
-    [Parameter] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter, EditorRequired] public ExerciseDto Exercise { get; set; } = default!;
     [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
     [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
 
