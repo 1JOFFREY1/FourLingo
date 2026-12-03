@@ -1,4 +1,4 @@
-namespace FourLingo.Web.Services.Admin;
+﻿namespace FourLingo.Web.Services.Admin;
 
 // Контракт админки — docs/API_ADMIN.md. Все эндпоинты требуют роль Admin: гость получает 401,
 // студент — 403 forbidden (§1). Поля приходят с сервера в camelCase.
@@ -115,3 +115,25 @@ public sealed record ExerciseOptionRequest(int Order, string? Text, bool IsCorre
 
 /// <summary>Элемент GET /admin/tags (§7.1). Используется для выбора тем упражнения.</summary>
 public sealed record TopicTagAdmin(Guid Id, string Code, string Name, int ExerciseCount);
+
+// §8. Пользователи и роли
+
+/// <summary>Пользователь в админ-API: GET /admin/users, GET /admin/users/{id}, PATCH /admin/users/{id}/role (§8.1–§8.3).</summary>
+public sealed record AdminUser(
+    Guid Id,
+    string Email,
+    string? DisplayName,
+    int Level,
+    string Role,
+    DateTimeOffset CreatedAtUtc,
+    string? TimeZoneId);
+
+/// <summary>Пагинированный ответ GET /api/v1/admin/users (§8.1).</summary>
+public sealed record AdminUsersPage(
+    IReadOnlyList<AdminUser> Items,
+    int Page,
+    int PageSize,
+    int TotalCount);
+
+/// <summary>Тело PATCH /api/v1/admin/users/{userId}/role (§8.3).</summary>
+public sealed record SetUserRoleRequest(string Role);

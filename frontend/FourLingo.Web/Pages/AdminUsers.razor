@@ -1,0 +1,282 @@
+﻿@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Globalization
+@inject IApiClient Api
+
+<PageTitle>Пользователи — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div class="flex flex-wrap items-start justify-between gap-fl-4">
+        <div>
+            <h1>Пользователи</h1>
+            <p class="mt-fl-2 text-text-muted">
+                Учётные записи платформы, отсортированные по дате регистрации (новые сверху).
+            </p>
+        </div>
+        <NavLink href="/admin/courses"
+                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← К курсам
+        </NavLink>
+    </div>
+
+    <Card Eyebrow="Параметры списка" Title="Страница и размер выборки">
+        <form class="flex flex-col gap-fl-3 sm:flex-row sm:items-end"
+              @onsubmit="ApplyPaginationAsync"
+              @onsubmit:preventDefault
+              novalidate>
+            <div class="w-full sm:w-40">
+                <Input Id="users-page-input"
+                       Label="Страница (от 1)"
+                       @bind-Value="_pageInput"
+                       ErrorText="@ErrorFor("page")" />
+            </div>
+            <div class="w-full sm:w-48">
+                <Input Id="users-pagesize-input"
+                       Label="На странице (1–100)"
+                       @bind-Value="_pageSizeInput"
+                       ErrorText="@ErrorFor("pageSize")" />
+            </div>
+            <div class="pb-fl-1">
+                <Button Type="submit"
+                        Variant="ButtonVariant.Secondary"
+                        IsLoading="_status == LoadStatus.Loading">
+                    Показать
+                </Button>
+            </div>
+        </form>
+    </Card>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем пользователей…" />
+                <span>Загружаем пользователей…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить пользователей" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="ReloadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _data is { TotalCount: 0 }:
+            <EmptyState Title="Пользователей ещё нет"
+                        Description="В системе пока не зарегистрировано ни одного аккаунта." />
+            break;
+
+        case LoadStatus.Success when _data is { Items.Count: 0, TotalCount: > 0 }:
+            <Card>
+                <div class="flex flex-col items-start gap-fl-3">
+                    <EmptyState Title="На этой странице никого нет"
+                                Description="@($"Запрошена страница {_data.Page}, всего записей: {_data.TotalCount}. Вернитесь на первую страницу.")" />
+                    <Button Variant="ButtonVariant.Secondary" OnClick="GoToFirstPageAsync">
+                        На первую страницу
+                    </Button>
+                </div>
+            </Card>
+            break;
+
+        case LoadStatus.Success when _data is not null:
+            <div class="flex flex-wrap items-center justify-between gap-fl-2 text-sm text-text-muted">
+                <span>Всего пользователей: <strong>@_data.TotalCount</strong></span>
+                <span>Страница @_data.Page из @TotalPages</span>
+            </div>
+
+            <ul class="flex flex-col gap-fl-4" aria-label="Список пользователей">
+                @foreach (var user in _data.Items)
+                {
+                    var isAdmin = string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+                    <li>
+                        <Card Eyebrow="@CefrLevel.Code(user.Level)"
+                              Title="@(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email : user.DisplayName)">
+                            <ChildContent>
+                                <div class="flex flex-wrap items-center gap-fl-2">
+                                    @if (isAdmin)
+                                    {
+                                        <Badge Variant="BadgeVariant.Warning" HasDot="true">Admin</Badge>
+                                    }
+                                    else
+                                    {
+                                        <Badge Variant="BadgeVariant.Neutral" HasDot="true">Student</Badge>
+                                    }
+                                    <span class="text-sm text-text-muted">@user.Email</span>
+                                </div>
+
+                                <p class="mt-fl-2 text-xs text-text-muted">
+                                    Регистрация: @user.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+                                    @if (!string.IsNullOrWhiteSpace(user.TimeZoneId))
+                                    {
+                                        <span> · Пояс: @user.TimeZoneId</span>
+                                    }
+                                </p>
+                            </ChildContent>
+                            <Footer>
+                                <NavLink href="@($"/admin/users/{user.Id}")"
+                                         class="text-sm font-semibold text-brand-600 hover:text-brand-700"
+                                         aria-label="@($"Открыть карточку пользователя {user.Email}")">
+                                    Открыть карточку и роль →
+                                </NavLink>
+                            </Footer>
+                        </Card>
+                    </li>
+                }
+            </ul>
+
+            <nav aria-label="Навигация по страницам пользователей"
+                 class="flex flex-wrap items-center justify-between gap-fl-3 border-t border-border pt-fl-4">
+                <Button Variant="ButtonVariant.Secondary"
+                        Size="ControlSize.Small"
+                        IsDisabled="@(_data.Page <= 1 || _status == LoadStatus.Loading)"
+                        OnClick="GoToPreviousPageAsync">
+                    ← Назад
+                </Button>
+
+                <span class="text-sm text-text-muted">
+                    Страница @_data.Page из @TotalPages
+                </span>
+
+                <Button Variant="ButtonVariant.Secondary"
+                        Size="ControlSize.Small"
+                        IsDisabled="@(_data.Page >= TotalPages || _status == LoadStatus.Loading)"
+                        OnClick="GoToNextPageAsync">
+                    Вперёд →
+                </Button>
+            </nav>
+            break;
+    }
+</div>
+
+@code {
+    private const int DefaultPage = 1;
+    private const int DefaultPageSize = 20;
+
+    private AdminUsersPage? _data;
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    private int _currentPage = DefaultPage;
+    private int _currentPageSize = DefaultPageSize;
+    private string? _pageInput = "1";
+    private string? _pageSizeInput = "20";
+
+    private readonly Dictionary<string, string> _clientErrors = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, string[]>? _serverErrors;
+
+    private int TotalPages => _data is null || _data.TotalCount <= 0
+        ? 1
+        : (int)Math.Ceiling(_data.TotalCount / (double)_data.PageSize);
+
+    protected override Task OnInitializedAsync() => LoadAsync(_currentPage, _currentPageSize);
+
+    private async Task ApplyPaginationAsync()
+    {
+        _clientErrors.Clear();
+        _serverErrors = null;
+
+        if (!int.TryParse(_pageInput?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var page) || page < 1)
+        {
+            _clientErrors["page"] = "Номер страницы должен быть не меньше 1.";
+        }
+
+        if (!int.TryParse(_pageSizeInput?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pageSize) || pageSize is < 1 or > 100)
+        {
+            _clientErrors["pageSize"] = "Размер страницы должен быть от 1 до 100.";
+        }
+
+        if (_clientErrors.Count > 0)
+        {
+            return;
+        }
+
+        await LoadAsync(page, pageSize);
+    }
+
+    private async Task LoadAsync(int page, int pageSize)
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+        _serverErrors = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.GetJsonAsync<AdminUsersPage>(
+                $"api/v1/admin/users?page={page}&pageSize={pageSize}",
+                cts.Token);
+
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _data = response;
+            _currentPage = response.Page;
+            _currentPageSize = response.PageSize;
+            _pageInput = response.Page.ToString(CultureInfo.InvariantCulture);
+            _pageSizeInput = response.PageSize.ToString(CultureInfo.InvariantCulture);
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            _serverErrors = ex.Errors;
+            _status = _data is null ? LoadStatus.Error : LoadStatus.Success;
+            if (_data is null)
+            {
+                _error = ex.Message;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private Task ReloadAsync() => LoadAsync(_currentPage, _currentPageSize);
+
+    private Task GoToFirstPageAsync() => LoadAsync(1, _currentPageSize);
+
+    private Task GoToPreviousPageAsync()
+        => _currentPage > 1 ? LoadAsync(_currentPage - 1, _currentPageSize) : Task.CompletedTask;
+
+    private Task GoToNextPageAsync()
+        => _currentPage < TotalPages ? LoadAsync(_currentPage + 1, _currentPageSize) : Task.CompletedTask;
+
+    private string? ErrorFor(string field)
+    {
+        if (_clientErrors.TryGetValue(field, out var clientMessage))
+        {
+            return clientMessage;
+        }
+
+        if (_serverErrors is null)
+        {
+            return null;
+        }
+
+        foreach (var (key, messages) in _serverErrors)
+        {
+            if (string.Equals(key, field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return null;
+    }
+}
