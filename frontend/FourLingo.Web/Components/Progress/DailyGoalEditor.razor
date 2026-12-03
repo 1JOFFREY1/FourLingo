@@ -71,11 +71,14 @@
 
         _isSaving = true;
 
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
         try
         {
             var response = await Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
                 "api/v1/progress/daily-goal",
-                new SetDailyGoalRequest(targetXp));
+                new SetDailyGoalRequest(targetXp),
+                cts.Token);
 
             if (response is null)
             {
@@ -84,6 +87,10 @@
             }
 
             _saved = true;
+        }
+        catch (OperationCanceledException)
+        {
+            _saveError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
         }
         catch (ApiException ex)
         {

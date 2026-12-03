@@ -1,0 +1,77 @@
+@namespace FourLingo.Web.Components
+@inject IApiClient Api
+
+<section class="flex flex-col gap-fl-4" aria-label="Достижения">
+    <h2 class="text-lg font-semibold">Достижения</h2>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" />
+                <span>Загружаем достижения…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить достижения" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _achievements.Count == 0:
+            <EmptyState Title="Достижений пока нет"
+                        Description="Каталог пуст — как только администратор добавит достижения, они появятся здесь." />
+            break;
+
+        case LoadStatus.Success:
+            <AchievementsList Achievements="_achievements" />
+            break;
+    }
+</section>
+
+@code {
+    private IReadOnlyList<AchievementItem> _achievements = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var response = await Api.GetJsonAsync<AchievementCatalogResponse>("api/v1/progress/achievements", cts.Token);
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _achievements = response.Achievements;
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+}

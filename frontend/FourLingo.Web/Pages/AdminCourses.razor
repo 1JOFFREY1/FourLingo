@@ -1,0 +1,449 @@
+@page "/admin/courses"
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>Курсы — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div class="flex flex-wrap items-start justify-between gap-fl-4">
+        <div>
+            <h1>Курсы</h1>
+            <p class="mt-fl-2 text-text-muted">
+                Правки видны сразу: ученики открывают только опубликованные курсы.
+            </p>
+        </div>
+        <Button OnClick="OpenCreate" IsDisabled="_isBusy">Новый курс</Button>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем курсы…" />
+                <span>Загружаем курсы…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить курсы" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _courses.Length == 0:
+            <EmptyState Title="Курсов ещё нет"
+                        Description="Создайте первый курс — он появится черновиком, пока вы его не опубликуете." />
+            break;
+
+        case LoadStatus.Success:
+            <ul class="flex flex-col gap-fl-4">
+                @foreach (var course in _courses)
+                {
+                    <li>
+                        <Card Eyebrow="@CefrLevel.Code(course.Level)" Title="@course.Title">
+                            <ChildContent>
+                                <div class="flex flex-wrap items-center gap-fl-2">
+                                    @if (course.IsPublished)
+                                    {
+                                        <Badge Variant="BadgeVariant.Success" HasDot="true">Опубликован</Badge>
+                                    }
+                                    else
+                                    {
+                                        <Badge Variant="BadgeVariant.Warning" HasDot="true">Черновик</Badge>
+                                    }
+                                    <span class="text-sm text-text-muted">
+                                        @RussianPlural.Format(course.ModuleCount, "модуль", "модуля", "модулей") ·
+                                        @RussianPlural.Format(course.LessonCount, "урок", "урока", "уроков")
+                                    </span>
+                                </div>
+
+                                <p class="mt-fl-2 text-sm text-text-muted">
+                                    @(string.IsNullOrWhiteSpace(course.Description) ? "Без описания" : course.Description)
+                                </p>
+
+                                @if (_rowErrorId == course.Id && _rowError is not null)
+                                {
+                                    <div class="mt-fl-3">
+                                        <Alert Variant="AlertVariant.Danger"
+                                               Title="Действие не выполнено"
+                                               Message="@_rowError" />
+                                    </div>
+                                }
+                            </ChildContent>
+                            <Footer>
+                                <div class="flex flex-wrap items-center gap-fl-3">
+                                    <NavLink href="@($"/admin/courses/{course.Id}")"
+                                             class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                                        Модули
+                                    </NavLink>
+                                    <Button Variant="ButtonVariant.Secondary"
+                                            Size="ControlSize.Small"
+                                            OnClick="() => OpenEdit(course)"
+                                            IsDisabled="_isBusy">
+                                        Настроить
+                                    </Button>
+                                    <Button Variant="@(course.IsPublished ? ButtonVariant.Secondary : ButtonVariant.Primary)"
+                                            Size="ControlSize.Small"
+                                            OnClick="() => TogglePublicationAsync(course)"
+                                            IsDisabled="_isBusy"
+                                            IsLoading="@(_busyRowId == course.Id)">
+                                        @(course.IsPublished ? "Снять с публикации" : "Опубликовать")
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Danger"
+                                            Size="ControlSize.Small"
+                                            OnClick="() => OpenDelete(course)"
+                                            IsDisabled="_isBusy">
+                                        Удалить
+                                    </Button>
+                                    @if (course.IsPublished)
+                                    {
+                                        <NavLink href="@($"/courses/{course.Id}")"
+                                                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                                            Открыть в каталоге
+                                        </NavLink>
+                                    }
+                                </div>
+                            </Footer>
+                        </Card>
+                    </li>
+                }
+            </ul>
+            break;
+    }
+</div>
+
+@* Dialog из UI-кита остаётся в DOM скрытым, поэтому содержимое рендерим только для открытого
+   диалога: иначе в невидимой форме переживает ввод из прошлого открытия. *@
+<Dialog IsOpen="@(_mode == AdminDialogMode.Create)"
+        Title="Новый курс"
+        Description="Курс создаётся черновиком: ученики увидят его после публикации."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.Create)
+        {
+            <CourseForm SubmitText="Создать курс"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="CreateAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось создать курс" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.Edit)"
+        Title="Настройки курса"
+        Description="Публикация курса — отдельное действие в списке."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.Edit && _selected is not null)
+        {
+            <CourseForm InitialTitle="@_selected.Title"
+                        InitialDescription="@_selected.Description"
+                        InitialLevel="@_selected.Level"
+                        SubmitText="Сохранить"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="UpdateAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить курс" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.Delete)"
+        Title="Удалить курс?"
+        Description="@($"{_selected?.Title} будет удалён вместе с модулями, уроками и упражнениями")"
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.Delete)
+        {
+            <p class="text-sm text-text-muted">
+                Если по урокам уже были попытки, сервер удаление не примет. Безопасный путь — снять курс
+                с публикации: прогресс учеников сохранится.
+            </p>
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось удалить курс" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (_mode == AdminDialogMode.Delete)
+        {
+            <Button Variant="ButtonVariant.Secondary" OnClick="CloseDialog" IsDisabled="_isBusy">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger" OnClick="DeleteAsync" IsLoading="_isBusy">Удалить курс</Button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    private enum AdminDialogMode
+    {
+        None,
+        Create,
+        Edit,
+        Delete
+    }
+
+    private CourseAdminSummary[] _courses = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private AdminDialogMode _mode = AdminDialogMode.None;
+    private CourseAdminSummary? _selected;
+    private string? _error;
+    private string? _rowError;
+    private Guid? _rowErrorId;
+    private Guid? _busyRowId;
+    private string? _dialogError;
+    private IReadOnlyDictionary<string, string[]>? _serverErrors;
+    private bool _isBusy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            _courses = await Api.GetJsonAsync<CourseAdminSummary[]>("api/v1/admin/courses", cts.Token) ?? [];
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private void OpenCreate() => OpenDialog(AdminDialogMode.Create, null);
+
+    private void OpenEdit(CourseAdminSummary course) => OpenDialog(AdminDialogMode.Edit, course);
+
+    private void OpenDelete(CourseAdminSummary course) => OpenDialog(AdminDialogMode.Delete, course);
+
+    private void OpenDialog(AdminDialogMode mode, CourseAdminSummary? course)
+    {
+        _mode = mode;
+        _selected = course;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    /// <summary>Фон и Escape не закрывают диалог во время запроса: ответ мог бы прийти в уже закрытую форму.</summary>
+    private void TryCloseDialog()
+    {
+        if (!_isBusy)
+        {
+            CloseDialog();
+        }
+    }
+
+    private void CloseDialog()
+    {
+        _mode = AdminDialogMode.None;
+        _selected = null;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    private async Task CreateAsync(CourseAdminRequest request) =>
+        await SendFormAsync(
+            cancellationToken => Api.PostJsonAsync<CourseAdminRequest, CourseAdminSummary>(
+                "api/v1/admin/courses",
+                request,
+                cancellationToken));
+
+    private async Task UpdateAsync(CourseAdminRequest request)
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        var url = $"api/v1/admin/courses/{_selected.Id}";
+
+        await SendFormAsync(
+            cancellationToken => Api.PutJsonAsync<CourseAdminRequest, CourseAdminSummary>(
+                url,
+                request,
+                cancellationToken));
+    }
+
+    private async Task SendFormAsync(Func<CancellationToken, Task<CourseAdminSummary?>> request)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _dialogError = null;
+        _serverErrors = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await request(cts.Token);
+            if (response is null)
+            {
+                _dialogError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            // Ошибки полей остаются в форме: видно, какое значение не прошло проверку.
+            _serverErrors = ex.Errors;
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task TogglePublicationAsync(CourseAdminSummary course)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var targetPublished = !course.IsPublished;
+
+        _isBusy = true;
+        _busyRowId = course.Id;
+        _rowError = null;
+        _rowErrorId = null;
+
+        // Оптимистичное состояние: строка переключается сразу, а при ошибке возвращается
+        // к прежнему значению — админ не должен видеть «опубликовано», если сервер отказал.
+        ReplaceCourse(course with { IsPublished = targetPublished });
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.PatchJsonAsync<SetCoursePublicationRequest, CourseAdminSummary>(
+                $"api/v1/admin/courses/{course.Id}/publication",
+                new SetCoursePublicationRequest(targetPublished),
+                cts.Token);
+
+            if (response is null)
+            {
+                ReplaceCourse(course);
+                ShowRowError(course.Id, "Сервер вернул пустой ответ. Попробуйте ещё раз.");
+                return;
+            }
+
+            ReplaceCourse(response);
+        }
+        catch (OperationCanceledException)
+        {
+            ReplaceCourse(course);
+            ShowRowError(course.Id, "Сервер не ответил за 10 секунд. Попробуйте ещё раз.");
+        }
+        catch (ApiException ex)
+        {
+            ReplaceCourse(course);
+            ShowRowError(course.Id, ex.Message);
+        }
+        catch (HttpRequestException)
+        {
+            ReplaceCourse(course);
+            ShowRowError(course.Id, "Не удалось связаться с сервером. Проверьте, запущен ли API.");
+        }
+        finally
+        {
+            _isBusy = false;
+            _busyRowId = null;
+        }
+    }
+
+    private void ReplaceCourse(CourseAdminSummary course) =>
+        _courses = _courses.Select(item => item.Id == course.Id ? course : item).ToArray();
+
+    private async Task DeleteAsync()
+    {
+        if (_isBusy || _selected is null)
+        {
+            return;
+        }
+
+        var courseId = _selected.Id;
+        _isBusy = true;
+        _dialogError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Api.DeleteAsync($"api/v1/admin/courses/{courseId}", cts.Token);
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "content_in_use")
+        {
+            _dialogError = "У курса есть попытки прохождения. Снимите курс с публикации вместо удаления.";
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private void ShowRowError(Guid courseId, string message)
+    {
+        _rowError = message;
+        _rowErrorId = courseId;
+    }
+}

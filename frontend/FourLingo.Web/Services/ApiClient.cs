@@ -95,6 +95,12 @@ public class ApiClient : IApiClient, IDisposable
         return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
     }
 
+    public async Task DeleteAsync(string url, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Delete, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(
         Func<HttpRequestMessage> requestFactory,
         CancellationToken cancellationToken)

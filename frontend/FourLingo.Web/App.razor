@@ -17,8 +17,8 @@
         <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
             <Found Context="routeData">
                 <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
-                    <NotAuthorized>
-                        <RedirectToLogin />
+                    <NotAuthorized Context="denied">
+                        <RedirectToLogin User="@denied.User" />
                     </NotAuthorized>
                     <Authorizing>
                         <div class="flex justify-center py-fl-10">

@@ -1,0 +1,132 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+
+<form class="flex flex-col gap-fl-3" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    <Input Id="course-title"
+           Label="Название"
+           @bind-Value="_title"
+           IsRequired="true"
+           ErrorText="@ErrorFor(nameof(CourseAdminRequest.Title))"
+           HelperText="До 160 символов." />
+
+    <Textarea Id="course-description"
+              Label="Описание"
+              @bind-Value="_description"
+              Rows="3"
+              ErrorText="@ErrorFor(nameof(CourseAdminRequest.Description))"
+              HelperText="Необязательно. До 2000 символов." />
+
+    <SelectField Id="course-level"
+                 Label="Уровень CEFR"
+                 @bind-Value="_level"
+                 Options="_levelOptions"
+                 ErrorText="@ErrorFor(nameof(CourseAdminRequest.Level))"
+                 HelperText="A1–C1. Это уровень курса, а не XP-уровень ученика." />
+
+    <div>
+        <Button Type="submit" IsLoading="IsBusy">@SubmitText</Button>
+    </div>
+</form>
+
+@code {
+    private const int TitleMaxLength = 160;
+    private const int DescriptionMaxLength = 2000;
+
+    [Parameter] public string? InitialTitle { get; set; }
+
+    [Parameter] public string? InitialDescription { get; set; }
+
+    [Parameter] public int InitialLevel { get; set; } = 1;
+
+    [Parameter] public string SubmitText { get; set; } = "Сохранить";
+
+    [Parameter] public bool IsBusy { get; set; }
+
+    /// <summary>Ошибки из ProblemDetails (400 validation_error) по именам полей сервера.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
+
+    [Parameter] public EventCallback<CourseAdminRequest> OnSubmitted { get; set; }
+
+    private readonly Dictionary<string, string> _clientErrors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<SelectOption> _levelOptions =
+        [
+            .. Enumerable.Range(1, 5).Select(level => new SelectOption(
+                level.ToString(CultureInfo.InvariantCulture),
+                CefrLevel.Code(level)))
+        ];
+
+    private string? _title;
+    private string? _description;
+    private string? _level;
+
+    protected override void OnInitialized()
+    {
+        _title = InitialTitle;
+        _description = InitialDescription;
+        _level = InitialLevel.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _clientErrors.Clear();
+
+        var title = _title?.Trim() ?? string.Empty;
+        var description = _description?.Trim();
+
+        if (title.Length == 0)
+        {
+            _clientErrors[nameof(CourseAdminRequest.Title)] = "Укажите название курса.";
+        }
+        else if (title.Length > TitleMaxLength)
+        {
+            _clientErrors[nameof(CourseAdminRequest.Title)] = $"Название не длиннее {TitleMaxLength} символов.";
+        }
+
+        if (description?.Length > DescriptionMaxLength)
+        {
+            _clientErrors[nameof(CourseAdminRequest.Description)] =
+                $"Описание не длиннее {DescriptionMaxLength} символов.";
+        }
+
+        if (!int.TryParse(_level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) || level is < 1 or > 5)
+        {
+            _clientErrors[nameof(CourseAdminRequest.Level)] = "Выберите уровень от A1 до C1.";
+            level = 0;
+        }
+
+        if (_clientErrors.Count > 0)
+        {
+            return;
+        }
+
+        await OnSubmitted.InvokeAsync(new CourseAdminRequest(title, string.IsNullOrEmpty(description) ? null : description, level));
+    }
+
+    private string? ErrorFor(string field)
+    {
+        if (_clientErrors.TryGetValue(field, out var clientMessage))
+        {
+            return clientMessage;
+        }
+
+        if (ServerErrors is null)
+        {
+            return null;
+        }
+
+        foreach (var (key, messages) in ServerErrors)
+        {
+            if (string.Equals(key, field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return null;
+    }
+}

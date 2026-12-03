@@ -1,0 +1,662 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+@using System.Text.Json
+
+<form class="flex flex-col gap-fl-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    <div class="grid gap-fl-3 sm:grid-cols-[7rem_1fr]">
+        <Input Id="exercise-order"
+               Label="Порядок"
+               Type="number"
+               @bind-Value="_order"
+               IsRequired="true"
+               min="1"
+               ErrorText="@ErrorFor(nameof(ExerciseAdminRequest.Order))"
+               HelperText="От 1, уникален в уроке." />
+
+        <SelectField Id="exercise-type"
+                     Label="Тип упражнения"
+                     Value="_type"
+                     ValueChanged="OnTypeChanged"
+                     Options="_typeOptions"
+                     ErrorText="@ErrorFor(nameof(ExerciseAdminRequest.Type))"
+                     HelperText="От типа зависят поля ответа." />
+    </div>
+
+    <Textarea Id="exercise-prompt"
+              Label="Задание"
+              @bind-Value="_prompt"
+              IsRequired="true"
+              Rows="3"
+              ErrorText="@ErrorFor(nameof(ExerciseAdminRequest.Prompt))"
+              HelperText="До 2000 символов." />
+
+    @if (_type == "choice")
+    {
+        <fieldset class="rounded-fl-md border border-border p-fl-3">
+            <legend class="px-fl-1 text-sm font-semibold">Варианты ответа</legend>
+            <p class="text-sm text-text-muted">
+                От 2 до 10 вариантов, ровно один правильный. Порядок уникален внутри упражнения.
+            </p>
+
+            <div class="mt-fl-3 flex flex-col gap-fl-3">
+                @for (var index = 0; index < _options.Count; index++)
+                {
+                    var option = _options[index];
+                    var number = index + 1;
+                    <div class="rounded-fl-md border border-border p-fl-3">
+                        <div class="grid gap-fl-3 sm:grid-cols-[7rem_1fr]">
+                            <Input Id="@($"option-{index}-order")"
+                                   Label="@($"Порядок {number}")"
+                                   Type="number"
+                                   @bind-Value="option.Order"
+                                   min="1" />
+                            <Input Id="@($"option-{index}-text")"
+                                   Label="@($"Вариант {number}")"
+                                   @bind-Value="option.Text" />
+                        </div>
+
+                        <div class="mt-fl-2 flex flex-wrap items-center justify-between gap-fl-2">
+                            <label class="flex items-center gap-fl-2 text-sm" for="@($"option-{index}-correct")">
+                                <input id="@($"option-{index}-correct")"
+                                       type="radio"
+                                       name="exercise-correct-option"
+                                       class="h-4 w-4 accent-brand-600"
+                                       checked="@option.IsCorrect"
+                                       @onchange="() => SelectCorrect(index)" />
+                                Правильный ответ
+                            </label>
+
+                            @if (_options.Count > 2)
+                            {
+                                <Button Variant="ButtonVariant.Secondary"
+                                        Size="ControlSize.Small"
+                                        OnClick="() => RemoveOption(index)">
+                                    Удалить вариант @number
+                                </Button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (OptionsError is not null)
+            {
+                <p class="mt-fl-2 text-sm text-danger" role="alert">@OptionsError</p>
+            }
+
+            <div class="mt-fl-3">
+                <Button Variant="ButtonVariant.Secondary"
+                        Size="ControlSize.Small"
+                        OnClick="AddOption"
+                        IsDisabled="_options.Count >= 10">
+                    Добавить вариант
+                </Button>
+            </div>
+        </fieldset>
+    }
+    else if (_type == "matching")
+    {
+        <fieldset class="rounded-fl-md border border-border p-fl-3">
+            <legend class="px-fl-1 text-sm font-semibold">Пары для сопоставления</legend>
+            <p class="text-sm text-text-muted">
+                От 2 до 20 пар. Ключ и значение не пустые, ключи не повторяются.
+            </p>
+
+            <div class="mt-fl-3 flex flex-col gap-fl-3">
+                @for (var index = 0; index < _matching.Count; index++)
+                {
+                    var pair = _matching[index];
+                    var number = index + 1;
+                    <div class="grid gap-fl-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <Input Id="@($"matching-{index}-key")"
+                               Label="@($"Слева {number}")"
+                               @bind-Value="pair.Key" />
+                        <Input Id="@($"matching-{index}-value")"
+                               Label="@($"Справа {number}")"
+                               @bind-Value="pair.Value" />
+                        @if (_matching.Count > 2)
+                        {
+                            <Button Variant="ButtonVariant.Secondary"
+                                    Size="ControlSize.Small"
+                                    OnClick="() => RemovePair(index)">
+                                Удалить пару @number
+                            </Button>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (AnswerKeyError is not null)
+            {
+                <p class="mt-fl-2 text-sm text-danger" role="alert">@AnswerKeyError</p>
+            }
+
+            <div class="mt-fl-3">
+                <Button Variant="ButtonVariant.Secondary"
+                        Size="ControlSize.Small"
+                        OnClick="AddPair"
+                        IsDisabled="_matching.Count >= 20">
+                    Добавить пару
+                </Button>
+            </div>
+        </fieldset>
+    }
+    else
+    {
+        <Textarea Id="exercise-answers"
+                  Label="Принятые ответы"
+                  @bind-Value="_answersText"
+                  Rows="4"
+                  ErrorText="@AnswerKeyError"
+                  HelperText="По одному ответу на строку, от 1 до 20. Регистр сервер не учитывает." />
+    }
+
+    <fieldset class="rounded-fl-md border border-border p-fl-3">
+        <legend class="px-fl-1 text-sm font-semibold">Темы</legend>
+
+        @if (TagsUnavailable)
+        {
+            <Alert Variant="AlertVariant.Warning"
+                   Title="Список тем не загрузился"
+                   Message="Упражнение можно сохранить, но без тем оно не попадёт в SRS и аналитику. Перезагрузите страницу, чтобы выбрать темы." />
+        }
+        else
+        {
+            <p class="text-sm text-text-muted">
+                Необязательно, до 10 тем. Без темы упражнение не даёт карточку SRS и не участвует в аналитике.
+            </p>
+
+            @if (Tags.Count == 0)
+            {
+                <p class="mt-fl-2 text-sm text-text-muted">Тем пока нет — упражнение сохранится без темы.</p>
+            }
+            else
+            {
+                <div class="mt-fl-3 grid gap-fl-2 sm:grid-cols-2">
+                    @foreach (var tag in Tags)
+                    {
+                        <label class="flex cursor-pointer items-start gap-fl-2 rounded-fl-sm border border-border p-fl-2 text-sm"
+                               for="@($"tag-{tag.Code}")">
+                            <input id="@($"tag-{tag.Code}")"
+                                   type="checkbox"
+                                   class="mt-0.5 h-4 w-4 accent-brand-600"
+                                   checked="@_selectedTags.Contains(tag.Code)"
+                                   @onchange="args => ToggleTag(tag.Code, args.Value)" />
+                            <span class="min-w-0">
+                                <span class="block font-medium">@tag.Name</span>
+                                <span class="block text-text-muted">@tag.Code</span>
+                            </span>
+                        </label>
+                    }
+                </div>
+            }
+        }
+
+        @if (TagsError is not null)
+        {
+            <p class="mt-fl-2 text-sm text-danger" role="alert">@TagsError</p>
+        }
+
+        @if (_selectedTags.Count == 0 && !TagsUnavailable)
+        {
+            <p class="mt-fl-2 text-sm text-warning-text" role="status">
+                Без темы упражнение не попадёт в SRS и аналитику.
+            </p>
+        }
+    </fieldset>
+
+    <div>
+        <Button Type="submit" IsLoading="IsBusy">@SubmitText</Button>
+    </div>
+</form>
+
+@code {
+    private const int PromptMaxLength = 2000;
+    private const int OptionTextMaxLength = 500;
+    private const int AnswerMaxLength = 500;
+    private const int PairPartMaxLength = 200;
+    private const int TagLimit = 10;
+
+    private static readonly IReadOnlyList<SelectOption> TypeOptions =
+    [
+        new("choice", "Выбор варианта"),
+        new("translation", "Перевод"),
+        new("matching", "Сопоставление"),
+        new("fill_blank", "Заполнить пропуск"),
+        new("audio_stub", "Аудио (заглушка)")
+    ];
+
+    private static readonly HashSet<string> AllowedTypes = new(StringComparer.Ordinal)
+    {
+        "choice", "translation", "matching", "fill_blank", "audio_stub"
+    };
+
+    [Parameter] public ExerciseAdmin? Initial { get; set; }
+
+    [Parameter] public int InitialOrder { get; set; } = 1;
+
+    [Parameter] public IReadOnlyList<TopicTagAdmin> Tags { get; set; } = [];
+
+    /// <summary>Список тем не загрузился: форма работает, но предупреждает об отсутствии SRS.</summary>
+    [Parameter] public bool TagsUnavailable { get; set; }
+
+    [Parameter] public string SubmitText { get; set; } = "Сохранить";
+
+    [Parameter] public bool IsBusy { get; set; }
+
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
+
+    [Parameter] public EventCallback<ExerciseAdminRequest> OnSubmitted { get; set; }
+
+    private readonly Dictionary<string, string> _clientErrors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyList<SelectOption> _typeOptions = TypeOptions;
+    private readonly List<OptionRow> _options = [];
+    private readonly List<PairRow> _matching = [];
+    private HashSet<string> _selectedTags = new(StringComparer.Ordinal);
+
+    private string? _order;
+    private string _type = "choice";
+    private string? _prompt;
+    private string? _answersText;
+
+    protected override void OnInitialized()
+    {
+        _order = (Initial?.Order ?? InitialOrder).ToString(CultureInfo.InvariantCulture);
+        _type = Initial?.Type is { } type && AllowedTypes.Contains(type) ? type : "choice";
+        _prompt = Initial?.Prompt;
+        _selectedTags = new HashSet<string>(Initial?.TagCodes ?? [], StringComparer.Ordinal);
+
+        switch (_type)
+        {
+            case "choice":
+                foreach (var option in (Initial?.Options ?? []).OrderBy(option => option.Order))
+                {
+                    _options.Add(new OptionRow
+                    {
+                        Order = option.Order.ToString(CultureInfo.InvariantCulture),
+                        Text = option.Text,
+                        IsCorrect = option.IsCorrect
+                    });
+                }
+
+                if (_options.Count == 0)
+                {
+                    AddDefaultOptions();
+                }
+                break;
+
+            case "matching":
+                foreach (var pair in ParsePairs(Initial?.AnswerKeyJson))
+                {
+                    _matching.Add(new PairRow { Key = pair.Key, Value = pair.Value });
+                }
+
+                if (_matching.Count == 0)
+                {
+                    AddDefaultPairs();
+                }
+                break;
+
+            default:
+                _answersText = string.Join(Environment.NewLine, ParseAnswers(Initial?.AnswerKeyJson));
+                break;
+        }
+    }
+
+    private Task OnTypeChanged(string? value)
+    {
+        _type = value is { } type && AllowedTypes.Contains(type) ? type : _type;
+
+        if (_type == "choice" && _options.Count == 0)
+        {
+            AddDefaultOptions();
+        }
+        else if (_type == "matching" && _matching.Count == 0)
+        {
+            AddDefaultPairs();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void AddDefaultOptions()
+    {
+        _options.Add(new OptionRow { Order = "1", Text = string.Empty, IsCorrect = true });
+        _options.Add(new OptionRow { Order = "2", Text = string.Empty, IsCorrect = false });
+    }
+
+    private void AddOption()
+    {
+        var nextOrder = _options
+            .Select(option => int.TryParse(option.Order, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        _options.Add(new OptionRow
+        {
+            Order = nextOrder.ToString(CultureInfo.InvariantCulture),
+            Text = string.Empty,
+            IsCorrect = false
+        });
+    }
+
+    private void RemoveOption(int index)
+    {
+        _options.RemoveAt(index);
+    }
+
+    private void SelectCorrect(int index)
+    {
+        for (var i = 0; i < _options.Count; i++)
+        {
+            _options[i].IsCorrect = i == index;
+        }
+    }
+
+    private void AddDefaultPairs()
+    {
+        _matching.Add(new PairRow());
+        _matching.Add(new PairRow());
+    }
+
+    private void AddPair() => _matching.Add(new PairRow());
+
+    private void RemovePair(int index) => _matching.RemoveAt(index);
+
+    private void ToggleTag(string code, object? value)
+    {
+        var isChecked = value switch
+        {
+            bool boolean => boolean,
+            string text => bool.TryParse(text, out var parsed) && parsed,
+            _ => false
+        };
+
+        if (isChecked)
+        {
+            _selectedTags.Add(code);
+        }
+        else
+        {
+            _selectedTags.Remove(code);
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _clientErrors.Clear();
+
+        if (!int.TryParse(_order, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) || order < 1)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.Order)] = "Укажите целое число от 1.";
+            order = 0;
+        }
+
+        if (!AllowedTypes.Contains(_type))
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.Type)] = "Выберите тип упражнения.";
+        }
+
+        var prompt = _prompt?.Trim() ?? string.Empty;
+        if (prompt.Length == 0)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.Prompt)] = "Опишите задание.";
+        }
+        else if (prompt.Length > PromptMaxLength)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.Prompt)] = $"Задание не длиннее {PromptMaxLength} символов.";
+        }
+
+        string? answerKeyJson = null;
+        List<ExerciseOptionRequest>? options = null;
+
+        if (_type == "choice")
+        {
+            options = BuildOptions();
+        }
+        else if (_type == "matching")
+        {
+            answerKeyJson = BuildMatchingAnswerKey();
+            options = [];
+        }
+        else
+        {
+            answerKeyJson = BuildTextAnswerKey();
+            options = [];
+        }
+
+        if (_selectedTags.Count > TagLimit)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.TagCodes)] = $"Можно выбрать не больше {TagLimit} тем.";
+        }
+
+        if (_clientErrors.Count > 0)
+        {
+            return;
+        }
+
+        await OnSubmitted.InvokeAsync(new ExerciseAdminRequest(
+            order,
+            _type,
+            prompt,
+            answerKeyJson,
+            _selectedTags.Count == 0 ? [] : _selectedTags.ToArray(),
+            options));
+    }
+
+    private List<ExerciseOptionRequest> BuildOptions()
+    {
+        var result = new List<ExerciseOptionRequest>();
+        var orders = new HashSet<int>();
+        var correctCount = 0;
+        var hasError = false;
+
+        if (_options.Count is < 2 or > 10)
+        {
+            _clientErrors["Options"] = "Нужно от 2 до 10 вариантов ответа.";
+            hasError = true;
+        }
+
+        for (var index = 0; index < _options.Count; index++)
+        {
+            var option = _options[index];
+            var text = option.Text?.Trim() ?? string.Empty;
+
+            if (!int.TryParse(option.Order, NumberStyles.Integer, CultureInfo.InvariantCulture, out var optionOrder) ||
+                optionOrder < 1)
+            {
+                _clientErrors["Options"] = $"У варианта {index + 1} укажите целый порядок от 1.";
+                hasError = true;
+            }
+            else if (!orders.Add(optionOrder))
+            {
+                _clientErrors["Options"] = "Порядок вариантов не должен повторяться.";
+                hasError = true;
+            }
+
+            if (text.Length == 0)
+            {
+                _clientErrors["Options"] = $"Заполните текст варианта {index + 1}.";
+                hasError = true;
+            }
+            else if (text.Length > OptionTextMaxLength)
+            {
+                _clientErrors["Options"] = $"Текст варианта не длиннее {OptionTextMaxLength} символов.";
+                hasError = true;
+            }
+
+            if (option.IsCorrect)
+            {
+                correctCount++;
+            }
+
+            result.Add(new ExerciseOptionRequest(optionOrder, text, option.IsCorrect));
+        }
+
+        if (correctCount != 1)
+        {
+            _clientErrors["Options"] = "Отметьте ровно один правильный вариант.";
+            hasError = true;
+        }
+
+        return hasError ? [] : result;
+    }
+
+    private string? BuildMatchingAnswerKey()
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        var hasError = false;
+
+        if (_matching.Count is < 2 or > 20)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                "Нужно от 2 до 20 пар для сопоставления.";
+            hasError = true;
+        }
+
+        for (var index = 0; index < _matching.Count; index++)
+        {
+            var pair = _matching[index];
+            var key = pair.Key?.Trim() ?? string.Empty;
+            var value = pair.Value?.Trim() ?? string.Empty;
+
+            if (key.Length == 0 || value.Length == 0)
+            {
+                _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                    $"Заполните обе части пары {index + 1}.";
+                hasError = true;
+                continue;
+            }
+
+            if (key.Length > PairPartMaxLength || value.Length > PairPartMaxLength)
+            {
+                _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                    $"Ключ и значение пары не длиннее {PairPartMaxLength} символов.";
+                hasError = true;
+                continue;
+            }
+
+            if (!pairs.TryAdd(key, value))
+            {
+                _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                    "Ключи в парах не должны повторяться.";
+                hasError = true;
+            }
+        }
+
+        return hasError ? null : JsonSerializer.Serialize(pairs);
+    }
+
+    private string? BuildTextAnswerKey()
+    {
+        var answers = (_answersText ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(answer => answer.Length > 0)
+            .ToList();
+
+        if (answers.Count is < 1 or > 20)
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                "Укажите от 1 до 20 принятых ответов, по одному на строку.";
+            return null;
+        }
+
+        if (answers.Any(answer => answer.Length > AnswerMaxLength))
+        {
+            _clientErrors[nameof(ExerciseAdminRequest.AnswerKeyJson)] =
+                $"Каждый ответ не длиннее {AnswerMaxLength} символов.";
+            return null;
+        }
+
+        return JsonSerializer.Serialize(answers);
+    }
+
+    private static IReadOnlyList<string> ParseAnswers(string? answerKeyJson)
+    {
+        if (string.IsNullOrWhiteSpace(answerKeyJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(answerKeyJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<KeyValuePair<string, string>> ParsePairs(string? answerKeyJson)
+    {
+        if (string.IsNullOrWhiteSpace(answerKeyJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            var pairs = JsonSerializer.Deserialize<Dictionary<string, string>>(answerKeyJson);
+            return pairs is null ? [] : pairs.ToArray();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private string? OptionsError =>
+        _clientErrors.TryGetValue("Options", out var clientMessage) ? clientMessage : ErrorFor("Options");
+
+    private string? AnswerKeyError =>
+        _clientErrors.TryGetValue(nameof(ExerciseAdminRequest.AnswerKeyJson), out var clientMessage)
+            ? clientMessage
+            : ErrorFor(nameof(ExerciseAdminRequest.AnswerKeyJson));
+
+    private string? TagsError => ErrorFor(nameof(ExerciseAdminRequest.TagCodes));
+
+    private string? ErrorFor(string field)
+    {
+        if (_clientErrors.TryGetValue(field, out var clientMessage))
+        {
+            return clientMessage;
+        }
+
+        if (ServerErrors is null)
+        {
+            return null;
+        }
+
+        foreach (var (key, messages) in ServerErrors)
+        {
+            if (key.StartsWith(field, StringComparison.OrdinalIgnoreCase) && messages.Length > 0)
+            {
+                return string.Join(" ", messages);
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class OptionRow
+    {
+        public string? Order { get; set; }
+
+        public string? Text { get; set; }
+
+        public bool IsCorrect { get; set; }
+    }
+
+    private sealed class PairRow
+    {
+        public string? Key { get; set; }
+
+        public string? Value { get; set; }
+    }
+}

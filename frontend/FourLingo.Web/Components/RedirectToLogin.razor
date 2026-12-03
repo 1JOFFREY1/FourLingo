@@ -1,12 +1,37 @@
+@using System.Security.Claims
 @inject NavigationManager Navigation
 @inject AuthStateProvider Auth
 
+@if (_isForbidden)
+{
+    <div class="mx-auto flex w-full max-w-lg flex-col gap-fl-4">
+        <Alert Variant="AlertVariant.Warning"
+               Title="Недостаточно прав"
+               Message="Раздел доступен только администраторам. Спросите администратора, если права должны быть." />
+        <NavLink href="/" class="font-semibold text-brand-600 hover:text-brand-700">Вернуться на главную</NavLink>
+    </div>
+}
+
 @code {
+    /// <summary>
+    /// Пользователь уже авторизован, но не проходит по роли: редирект на /login был бы тупиком,
+    /// поэтому показываем отсутствие доступа. Без пользователя — обычная отправка на вход.
+    /// </summary>
+    [Parameter] public ClaimsPrincipal? User { get; set; }
+
+    private bool _isForbidden;
+
     protected override void OnInitialized()
     {
         if (Auth.IsSigningOut)
         {
             Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
+        if (User?.Identity?.IsAuthenticated == true)
+        {
+            _isForbidden = true;
             return;
         }
 
