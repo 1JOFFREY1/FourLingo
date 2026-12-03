@@ -1,4 +1,4 @@
-namespace FourLingo.Web.Services.Admin;
+﻿namespace FourLingo.Web.Services.Admin;
 
 // Контракт админки — docs/API_ADMIN.md. Все эндпоинты требуют роль Admin: гость получает 401,
 // студент — 403 forbidden (§1). Поля приходят с сервера в camelCase.
@@ -48,3 +48,46 @@ public sealed record ModuleAdminSummary(
 
 /// <summary>Тело POST/PUT модуля (§4.1–§4.2). <c>courseId</c> берётся из маршрута.</summary>
 public sealed record ModuleAdminRequest(string? Title, string? Description, int Order);
+
+// §9. Статистика
+
+/// <summary>Обзор активности и прохождений: GET /api/v1/admin/stats/overview (§9.1).</summary>
+public sealed record StatsOverview(
+    int TotalUsers,
+    int ActiveToday,
+    int ActiveLast7Days,
+    int ActiveLast30Days,
+    int CompletedLessonsToday,
+    int CompletedLessonsLast7Days,
+    int CompletedLessonsLast30Days);
+
+/// <summary>Статистика по уроку: элемент GET /api/v1/admin/stats/lessons (§9.2).</summary>
+public sealed record LessonStatsItem(
+    Guid LessonId,
+    Guid CourseId,
+    Guid ModuleId,
+    string Title,
+    string CourseTitle,
+    string ModuleTitle,
+    bool CourseIsPublished,
+    int StartedCount,
+    int CompletedCount,
+    int PassedCount,
+    int? AverageScore,
+    DateTimeOffset? LastCompletedAtUtc);
+
+/// <summary>Ответ GET /api/v1/admin/stats/lessons (§9.2).</summary>
+public sealed record LessonStatsResponse(IReadOnlyList<LessonStatsItem> Items);
+
+/// <summary>Статистика ошибок по тегу: элемент GET /api/v1/admin/stats/errors (§9.3).</summary>
+public sealed record TopicErrorStatsItem(
+    string TagCode,
+    string TagName,
+    int AnsweredCount,
+    int CorrectCount,
+    int IncorrectCount,
+    int AccuracyPercent,
+    bool Weak);
+
+/// <summary>Ответ GET /api/v1/admin/stats/errors (§9.3).</summary>
+public sealed record TopicErrorStatsResponse(IReadOnlyList<TopicErrorStatsItem> Items);
