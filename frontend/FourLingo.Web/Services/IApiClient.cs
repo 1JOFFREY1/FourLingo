@@ -27,4 +27,6 @@ public interface IApiClient
         string url,
         TRequest body,
         CancellationToken cancellationToken = default);
+
+    Task DeleteAsync(string url, CancellationToken cancellationToken = default);
 }

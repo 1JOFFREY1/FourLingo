@@ -1,0 +1,415 @@
+@page "/admin/courses/{CourseId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>@(_course?.Title ?? "Курс") — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="/admin/courses" class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← Все курсы
+        </NavLink>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем курс…" />
+                <span>Загружаем курс…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error when _isCourseMissing:
+            <EmptyState Title="Курс не найден"
+                        Description="Возможно, его удалили. Вернитесь к списку курсов и выберите другой.">
+                <NavLink href="/admin/courses" class="font-semibold text-brand-600 hover:text-brand-700">
+                    К списку курсов
+                </NavLink>
+            </EmptyState>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить курс" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _course is not null:
+            <div class="flex flex-wrap items-start justify-between gap-fl-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-fl-2">
+                        <Badge Variant="BadgeVariant.Brand">@CefrLevel.Code(_course.Level)</Badge>
+                        @if (_course.IsPublished)
+                        {
+                            <Badge Variant="BadgeVariant.Success" HasDot="true">Опубликован</Badge>
+                        }
+                        else
+                        {
+                            <Badge Variant="BadgeVariant.Warning" HasDot="true">Черновик</Badge>
+                        }
+                    </div>
+                    <h1 class="mt-fl-2">@_course.Title</h1>
+                    <p class="mt-fl-2 text-text-muted">
+                        @(string.IsNullOrWhiteSpace(_course.Description) ? "Без описания" : _course.Description)
+                    </p>
+                    <p class="mt-fl-1 text-sm text-text-muted">
+                        @RussianPlural.Format(_course.ModuleCount, "модуль", "модуля", "модулей") ·
+                        @RussianPlural.Format(_course.LessonCount, "урок", "урока", "уроков")
+                    </p>
+                </div>
+
+                <div class="flex flex-col items-start gap-fl-2">
+                    <Button OnClick="OpenCreateModule" IsDisabled="_isBusy">Новый модуль</Button>
+                    @if (_course.IsPublished)
+                    {
+                        <NavLink href="@($"/courses/{_course.Id}")"
+                                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                            Открыть в каталоге
+                        </NavLink>
+                    }
+                </div>
+            </div>
+
+            @if (_course.Modules.Count == 0)
+            {
+                <EmptyState Title="В курсе ещё нет модулей"
+                            Description="Добавьте первый модуль — уроки и упражнения появятся внутри него в следующем срезе." />
+            }
+            else
+            {
+                <ol class="flex flex-col gap-fl-4">
+                    @foreach (var module in _course.Modules)
+                    {
+                        <li>
+                            <Card Eyebrow="@($"Модуль {module.Order}")" Title="@module.Title">
+                                <ChildContent>
+                                    <p class="text-sm text-text-muted">
+                                        @(string.IsNullOrWhiteSpace(module.Description) ? "Без описания" : module.Description)
+                                    </p>
+                                    <p class="mt-fl-2 text-sm text-text-muted">
+                                        @RussianPlural.Format(module.LessonCount, "урок", "урока", "уроков")
+                                    </p>
+                                </ChildContent>
+                                <Footer>
+                                    <div class="flex flex-wrap items-center gap-fl-3">
+                                        <Button Variant="ButtonVariant.Secondary"
+                                                Size="ControlSize.Small"
+                                                OnClick="() => OpenEditModule(module)"
+                                                IsDisabled="_isBusy">
+                                            Настроить
+                                        </Button>
+                                        <Button Variant="ButtonVariant.Danger"
+                                                Size="ControlSize.Small"
+                                                OnClick="() => OpenDeleteModule(module)"
+                                                IsDisabled="_isBusy">
+                                            Удалить
+                                        </Button>
+                                    </div>
+                                </Footer>
+                            </Card>
+                        </li>
+                    }
+                </ol>
+            }
+            break;
+    }
+</div>
+
+@* Содержимое рендерим только для открытого диалога: иначе невидимая форма сохраняет ввод
+   из прошлого открытия. *@
+<Dialog IsOpen="@(_mode == AdminDialogMode.CreateModule)"
+        Title="Новый модуль"
+        Description="Модуль сразу появится в курсе. Публикация курса не меняется."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.CreateModule)
+        {
+            <ModuleForm InitialOrder="NextOrder"
+                        SubmitText="Создать модуль"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="CreateModuleAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось создать модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.EditModule)"
+        Title="Настройки модуля"
+        Description="Порядок уникален внутри курса."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.EditModule && _selectedModule is not null)
+        {
+            <ModuleForm InitialTitle="@_selectedModule.Title"
+                        InitialDescription="@_selectedModule.Description"
+                        InitialOrder="@_selectedModule.Order"
+                        SubmitText="Сохранить"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="UpdateModuleAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.DeleteModule)"
+        Title="Удалить модуль?"
+        Description="@($"{_selectedModule?.Title} будет удалён вместе с уроками и упражнениями")"
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.DeleteModule)
+        {
+            <p class="text-sm text-text-muted">
+                Если по урокам модуля уже были попытки, сервер удаление не примет. В этом случае
+                оставьте модуль в курсе или снимите весь курс с публикации.
+            </p>
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось удалить модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (_mode == AdminDialogMode.DeleteModule)
+        {
+            <Button Variant="ButtonVariant.Secondary" OnClick="CloseDialog" IsDisabled="_isBusy">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger" OnClick="DeleteModuleAsync" IsLoading="_isBusy">Удалить модуль</Button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    private enum AdminDialogMode
+    {
+        None,
+        CreateModule,
+        EditModule,
+        DeleteModule
+    }
+
+    [Parameter] public Guid CourseId { get; set; }
+
+    private CourseAdminDetail? _course;
+    private LoadStatus _status = LoadStatus.Loading;
+    private AdminDialogMode _mode = AdminDialogMode.None;
+    private ModuleAdminSummary? _selectedModule;
+    private string? _error;
+    private string? _dialogError;
+    private IReadOnlyDictionary<string, string[]>? _serverErrors;
+    private bool _isBusy;
+    private bool _isCourseMissing;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private int NextOrder =>
+        _course is null || _course.Modules.Count == 0
+            ? 1
+            : _course.Modules.Max(module => module.Order) + 1;
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+        _isCourseMissing = false;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var course = await Api.GetJsonAsync<CourseAdminDetail>(
+                $"api/v1/admin/courses/{CourseId}",
+                cts.Token);
+
+            if (course is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _course = course;
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex) when (ex.Code == "course_not_found")
+        {
+            _isCourseMissing = true;
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private void OpenCreateModule() => OpenDialog(AdminDialogMode.CreateModule, null);
+
+    private void OpenEditModule(ModuleAdminSummary module) => OpenDialog(AdminDialogMode.EditModule, module);
+
+    private void OpenDeleteModule(ModuleAdminSummary module) => OpenDialog(AdminDialogMode.DeleteModule, module);
+
+    private void OpenDialog(AdminDialogMode mode, ModuleAdminSummary? module)
+    {
+        _mode = mode;
+        _selectedModule = module;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    /// <summary>Фон и Escape не закрывают диалог во время запроса: ответ мог бы прийти в уже закрытую форму.</summary>
+    private void TryCloseDialog()
+    {
+        if (!_isBusy)
+        {
+            CloseDialog();
+        }
+    }
+
+    private void CloseDialog()
+    {
+        _mode = AdminDialogMode.None;
+        _selectedModule = null;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    private async Task CreateModuleAsync(ModuleAdminRequest request) =>
+        await SendFormAsync(
+            cancellationToken => Api.PostJsonAsync<ModuleAdminRequest, ModuleAdminSummary>(
+                $"api/v1/admin/courses/{CourseId}/modules",
+                request,
+                cancellationToken));
+
+    private async Task UpdateModuleAsync(ModuleAdminRequest request)
+    {
+        if (_selectedModule is null)
+        {
+            return;
+        }
+
+        await SendFormAsync(
+            cancellationToken => Api.PutJsonAsync<ModuleAdminRequest, ModuleAdminSummary>(
+                $"api/v1/admin/modules/{_selectedModule.Id}",
+                request,
+                cancellationToken));
+    }
+
+    private async Task SendFormAsync(Func<CancellationToken, Task<ModuleAdminSummary?>> request)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _dialogError = null;
+        _serverErrors = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await request(cts.Token);
+            if (response is null)
+            {
+                _dialogError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            _serverErrors = ex.Errors;
+        }
+        catch (ApiException ex) when (ex.Code == "order_conflict")
+        {
+            // Конфликт порядка — ошибка поля, а не всего запроса: оставляем диалог открытым.
+            _serverErrors = new Dictionary<string, string[]>
+            {
+                [nameof(ModuleAdminRequest.Order)] =
+                    ["Такой порядок уже занят. Выберите свободный номер."]
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task DeleteModuleAsync()
+    {
+        if (_isBusy || _selectedModule is null)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _dialogError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Api.DeleteAsync($"api/v1/admin/modules/{_selectedModule.Id}", cts.Token);
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "content_in_use")
+        {
+            _dialogError = "По урокам модуля уже есть попытки прохождения. Снимите курс с публикации или оставьте модуль.";
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}
