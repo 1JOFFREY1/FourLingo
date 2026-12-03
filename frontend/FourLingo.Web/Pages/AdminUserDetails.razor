@@ -1,0 +1,344 @@
+﻿@page "/admin/users/{UserId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Globalization
+@inject IApiClient Api
+
+<PageTitle>Карточка пользователя — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="/admin/users"
+                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← Назад к списку пользователей
+        </NavLink>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем данные пользователя…" />
+                <span>Загружаем данные пользователя…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error when _notFound:
+            <Card>
+                <div class="flex flex-col items-start gap-fl-4">
+                    <EmptyState Title="Пользователь не найден"
+                                Description="Учётная запись с указанным идентификатором не существует или была удалена." />
+                    <NavLink href="/admin/users"
+                             class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                        Вернуться к списку пользователей
+                    </NavLink>
+                </div>
+            </Card>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить пользователя" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _user is not null:
+            var isAdmin = string.Equals(_user.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+            <Card Eyebrow="@CefrLevel.Code(_user.Level)"
+                  Title="@(string.IsNullOrWhiteSpace(_user.DisplayName) ? _user.Email : _user.DisplayName)">
+                <ChildContent>
+                    <div class="mb-fl-4 flex flex-wrap items-center gap-fl-2">
+                        @if (isAdmin)
+                        {
+                            <Badge Variant="BadgeVariant.Warning" HasDot="true">Admin</Badge>
+                        }
+                        else
+                        {
+                            <Badge Variant="BadgeVariant.Neutral" HasDot="true">Student</Badge>
+                        }
+                    </div>
+
+                    <dl class="grid grid-cols-1 gap-fl-3 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt class="text-xs text-text-muted">Email</dt>
+                            <dd class="font-medium text-text">@_user.Email</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-text-muted">Имя в профиле</dt>
+                            <dd class="font-medium text-text">
+                                @(string.IsNullOrWhiteSpace(_user.DisplayName) ? "Не указано" : _user.DisplayName)
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-text-muted">Текущая роль</dt>
+                            <dd class="font-medium text-text" data-testid="user-current-role">@_user.Role</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-text-muted">Уровень CEFR</dt>
+                            <dd class="font-medium text-text">@CefrLevel.Code(_user.Level)</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-text-muted">Часовой пояс</dt>
+                            <dd class="font-medium text-text">
+                                @(string.IsNullOrWhiteSpace(_user.TimeZoneId) ? "UTC (по умолчанию)" : _user.TimeZoneId)
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-text-muted">Дата регистрации</dt>
+                            <dd class="font-medium text-text">
+                                @_user.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+                            </dd>
+                        </div>
+                    </dl>
+                </ChildContent>
+            </Card>
+
+            <Card Eyebrow="Права доступа" Title="Роль пользователя">
+                <ChildContent>
+                    <form class="flex flex-col gap-fl-4" @onsubmit="SubmitRoleAsync" @onsubmit:preventDefault novalidate>
+                        <SelectField Id="user-role-select"
+                                     Label="Роль в системе"
+                                     @bind-Value="_selectedRole"
+                                     Options="_roleOptions"
+                                     ErrorText="@_roleFieldError"
+                                     HelperText="При смене собственной роли изменения вступят в силу при следующем обновлении токена." />
+
+                        @if (!string.IsNullOrEmpty(_roleActionError))
+                        {
+                            <Alert Variant="AlertVariant.Danger"
+                                   Title="Не удалось изменить роль"
+                                   Message="@_roleActionError" />
+                        }
+
+                        @if (!string.IsNullOrEmpty(_roleSuccessMessage))
+                        {
+                            <Alert Variant="AlertVariant.Success"
+                                   Title="Роль обновлена"
+                                   Message="@_roleSuccessMessage" />
+                        }
+
+                        <div>
+                            <Button Type="submit" IsLoading="_isSavingRole" IsDisabled="_isSavingRole">
+                                Сохранить роль
+                            </Button>
+                        </div>
+                    </form>
+                </ChildContent>
+            </Card>
+            break;
+    }
+</div>
+
+<Dialog IsOpen="_confirmPromoteOpen"
+        Title="Назначить администратором?"
+        Description="@($"Пользователь {_user?.Email} получит полный доступ к курсам, ролям и статистике.")"
+        OnClose="CloseConfirmDialog">
+    <ChildContent>
+        @if (_confirmPromoteOpen)
+        {
+            <p class="text-sm text-text-muted">
+                Повышение до роли <strong>Admin</strong> даёт право управлять контентом и ролями других аккаунтов.
+                Подтвердите действие.
+            </p>
+        }
+    </ChildContent>
+    <Footer>
+        @if (_confirmPromoteOpen)
+        {
+            <Button Variant="ButtonVariant.Secondary"
+                    OnClick="CloseConfirmDialog"
+                    IsDisabled="_isSavingRole">
+                Отмена
+            </Button>
+            <Button Variant="ButtonVariant.Primary"
+                    OnClick="ConfirmPromoteAsync"
+                    IsLoading="_isSavingRole">
+                Подтвердить назначение Admin
+            </Button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter]
+    public Guid UserId { get; set; }
+
+    private static readonly IReadOnlyList<SelectOption> _roleOptions =
+    [
+        new("Student", "Student — ученик"),
+        new("Admin", "Admin — администратор")
+    ];
+
+    private AdminUser? _user;
+    private LoadStatus _status = LoadStatus.Loading;
+    private bool _notFound;
+    private string? _error;
+
+    private string? _selectedRole;
+    private string? _roleFieldError;
+    private string? _roleActionError;
+    private string? _roleSuccessMessage;
+    private bool _isSavingRole;
+    private bool _confirmPromoteOpen;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _notFound = false;
+        _error = null;
+        _roleFieldError = null;
+        _roleActionError = null;
+        _roleSuccessMessage = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await Api.GetJsonAsync<AdminUser>($"api/v1/admin/users/{UserId}", cts.Token);
+
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _user = response;
+            _selectedRole = response.Role;
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound || ex.Code == "user_not_found")
+        {
+            _notFound = true;
+            _status = LoadStatus.Error;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private async Task SubmitRoleAsync()
+    {
+        if (_user is null || _isSavingRole)
+        {
+            return;
+        }
+
+        _roleFieldError = null;
+        _roleActionError = null;
+        _roleSuccessMessage = null;
+
+        var targetRole = (_selectedRole ?? string.Empty).Trim();
+        if (targetRole is not ("Admin" or "Student"))
+        {
+            _roleFieldError = "Выберите допустимую роль: Admin или Student.";
+            return;
+        }
+
+        var isPromotingToAdmin =
+            !string.Equals(_user.Role, "Admin", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(targetRole, "Admin", StringComparison.OrdinalIgnoreCase);
+
+        if (isPromotingToAdmin)
+        {
+            _confirmPromoteOpen = true;
+            return;
+        }
+
+        await ExecuteRoleChangeAsync(targetRole);
+    }
+
+    private void CloseConfirmDialog()
+    {
+        if (!_isSavingRole)
+        {
+            _confirmPromoteOpen = false;
+        }
+    }
+
+    private async Task ConfirmPromoteAsync()
+    {
+        _confirmPromoteOpen = false;
+        await ExecuteRoleChangeAsync("Admin");
+    }
+
+    private async Task ExecuteRoleChangeAsync(string targetRole)
+    {
+        if (_user is null || _isSavingRole)
+        {
+            return;
+        }
+
+        _isSavingRole = true;
+        _roleFieldError = null;
+        _roleActionError = null;
+        _roleSuccessMessage = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var updated = await Api.PatchJsonAsync<SetUserRoleRequest, AdminUser>(
+                $"api/v1/admin/users/{_user.Id}/role",
+                new SetUserRoleRequest(targetRole),
+                cts.Token);
+
+            if (updated is null)
+            {
+                _roleActionError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            _user = updated;
+            _selectedRole = updated.Role;
+            _roleSuccessMessage = $"Роль пользователя сохранена: {updated.Role}.";
+        }
+        catch (ApiException ex) when (ex.Code == "role_invalid")
+        {
+            _roleFieldError = ex.Message;
+            _selectedRole = _user.Role;
+        }
+        catch (ApiException ex) when (ex.Code == "last_admin")
+        {
+            _selectedRole = _user.Role;
+            _roleActionError = "Нельзя снять роль с последнего администратора.";
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound || ex.Code == "user_not_found")
+        {
+            _notFound = true;
+            _status = LoadStatus.Error;
+        }
+        catch (OperationCanceledException)
+        {
+            _selectedRole = _user.Role;
+            _roleActionError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _selectedRole = _user.Role;
+            _roleActionError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _selectedRole = _user.Role;
+            _roleActionError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isSavingRole = false;
+        }
+    }
+}
