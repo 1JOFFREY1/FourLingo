@@ -1,0 +1,477 @@
+@page "/placement"
+@attribute [Authorize]
+@inject IApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Входной тест — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" Label="Загружаем вопросы входного теста…" />
+                <span>Загружаем вопросы…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger"
+                       Title="Не удалось загрузить входной тест"
+                       Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _result is { } result:
+            <section class="flex flex-col gap-fl-4"
+                     tabindex="-1"
+                     @ref="_resultRegion"
+                     aria-labelledby="placement-result-title">
+                <div>
+                    <h1 id="placement-result-title">Результат входного теста</h1>
+                    <p class="mt-fl-2 text-text-muted">
+                        Уровень и разбивка пришли с сервера. Тест не начисляет XP.
+                    </p>
+                </div>
+
+                <Card Eyebrow="CEFR" Title="@($"Ваш уровень — {result.LevelCode}")" Tone="CardTone.Brand">
+                    <div class="flex flex-col gap-fl-4">
+                        <p class="font-semibold">@LevelChangeText(result)</p>
+                        <p class="text-sm text-text-muted">
+                            Верно @result.CorrectCount из @result.QuestionCount.
+                        </p>
+
+                        <div class="flex flex-col gap-fl-2">
+                            <h3 class="m-0 text-base font-semibold">Разбивка по уровням</h3>
+                            <ul class="flex flex-col gap-fl-2">
+                                @foreach (var level in result.PerLevel)
+                                {
+                                    <li class="flex flex-wrap items-center justify-between gap-fl-2 rounded-fl-3 border border-border px-fl-3 py-fl-2">
+                                        <span class="font-semibold">@CefrLevel.Code(level.Level)</span>
+                                        <span class="text-sm text-text-muted">
+                                            @level.CorrectCount из @QuestionTotal(level.Level)
+                                        </span>
+                                        <Badge Variant="@(level.Passed ? BadgeVariant.Success : BadgeVariant.Neutral)">
+                                            @(level.Passed ? "Пройден" : "Не пройден")
+                                        </Badge>
+                                    </li>
+                                }
+                            </ul>
+                            <p class="text-sm text-text-muted">
+                                Уровень засчитывается при 2 верных ответах из 3, уровень не понижается.
+                            </p>
+                        </div>
+                    </div>
+                </Card>
+
+                @if (result.StartModuleId is null)
+                {
+                    <Alert Variant="AlertVariant.Info"
+                           Title="Стартового модуля пока нет"
+                           Message="@($"Контента для уровня {result.LevelCode} пока нет — начните с доступных курсов в каталоге.")" />
+                }
+
+                @if (_startModuleError is not null)
+                {
+                    <Alert Variant="AlertVariant.Danger"
+                           Title="Не удалось открыть стартовый модуль"
+                           Message="@_startModuleError" />
+                }
+
+                <div class="flex flex-wrap items-center gap-fl-3">
+                    @if (result.StartModuleId is not null)
+                    {
+                        <Button OnClick="OpenStartModuleAsync"
+                                IsLoading="_openingStartModule"
+                                IsDisabled="_openingStartModule">
+                            К стартовому модулю
+                        </Button>
+                    }
+                    else
+                    {
+                        <Button OnClick="@(() => Navigation.NavigateTo("/courses"))">К каталогу</Button>
+                    }
+
+                    <Button Variant="ButtonVariant.Secondary"
+                            OnClick="Restart"
+                            IsDisabled="_openingStartModule">
+                        Пройти ещё раз
+                    </Button>
+                </div>
+            </section>
+            break;
+
+        case LoadStatus.Success when _started && CurrentQuestion is { } question:
+            <section class="flex flex-col gap-fl-4"
+                     tabindex="-1"
+                     @ref="_questionRegion"
+                     aria-labelledby="placement-question-title">
+                <div class="flex flex-col gap-fl-2">
+                    <div class="flex flex-wrap items-center justify-between gap-fl-2 text-sm text-text-muted">
+                        <span id="placement-question-title" role="status">Вопрос @CurrentNumber из @_questions.Count</span>
+                        <span>Уровень @CefrLevel.Code(question.Level)</span>
+                    </div>
+                    <ProgressBar Label="Прогресс входного теста"
+                                 Value="CurrentNumber"
+                                 Max="_questions.Count"
+                                 Size="ControlSize.Small" />
+                </div>
+
+                <Card Eyebrow="Входной тест" Title="@question.Prompt">
+                    <div class="flex flex-col gap-fl-4">
+                        <div class="grid grid-cols-1 gap-fl-3" role="radiogroup" aria-label="Варианты ответа">
+                            @foreach (var option in question.Options)
+                            {
+                                var isSelected = SelectedOptionId == option.Id;
+                                <Button Variant="@(isSelected ? ButtonVariant.Primary : ButtonVariant.Secondary)"
+                                        role="radio"
+                                        aria-checked="@(isSelected ? "true" : "false")"
+                                        OnClick="() => SelectOption(option.Id)">
+                                    @option.Text
+                                </Button>
+                            }
+                        </div>
+
+                        <p class="text-sm text-text-muted">
+                            Можно пропустить вопрос — пропущенные ответы считаются неверными.
+                        </p>
+
+                        @if (_submitError is not null)
+                        {
+                            <Alert Variant="AlertVariant.Danger"
+                                   Title="Не удалось отправить ответы"
+                                   Message="@_submitError" />
+                        }
+
+                        <div class="flex flex-wrap items-center justify-between gap-fl-3">
+                            <div class="flex flex-wrap items-center gap-fl-3">
+                                @if (CurrentNumber > 1)
+                                {
+                                    <Button Variant="ButtonVariant.Secondary"
+                                            OnClick="Previous"
+                                            IsDisabled="_submitting">
+                                        Назад
+                                    </Button>
+                                }
+                                <Button Variant="ButtonVariant.Ghost"
+                                        OnClick="SkipAsync"
+                                        IsDisabled="_submitting">
+                                    Пропустить вопрос
+                                </Button>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-fl-3">
+                                @if (!IsLastQuestion)
+                                {
+                                    <Button OnClick="Next" IsDisabled="_submitting">Далее</Button>
+                                }
+                                else
+                                {
+                                    <Button OnClick="SubmitAsync" IsLoading="_submitting">Завершить тест</Button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </Card>
+            </section>
+            break;
+
+        case LoadStatus.Success when _questions.Count == 0:
+            <EmptyState Title="Вопросы теста недоступны"
+                        Description="Сервер не вернул ни одного вопроса. Попробуйте ещё раз позже.">
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </EmptyState>
+            break;
+
+        case LoadStatus.Success:
+            <section class="flex flex-col gap-fl-4">
+                <div>
+                    <h1>Входной тест</h1>
+                    <p class="mt-fl-2 text-text-muted">
+                        Определите текущий уровень CEFR и получите стартовый модуль.
+                    </p>
+                </div>
+
+                <Card Eyebrow="CEFR"
+                      Title="@($"{RussianPlural.Format(_questions.Count, "вопрос", "вопроса", "вопросов")} · примерно {_estimatedMinutes} минут")">
+                    <div class="flex flex-col gap-fl-3">
+                        <p>
+                            Тест определит уровень английского и предложит стартовый модуль.
+                            XP за прохождение не начисляется.
+                        </p>
+                        <p class="text-sm text-text-muted">
+                            Вопросы идут по одному. Ответы можно присылать частично:
+                            пропущенные вопросы считаются неверными. Уровень понижаться не может.
+                        </p>
+                        <div class="pt-fl-1">
+                            <Button OnClick="Start">Начать тест</Button>
+                        </div>
+                    </div>
+                </Card>
+            </section>
+            break;
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PlacementQuestionDto> _questions = [];
+    private readonly Dictionary<string, string> _answers = new();
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+    private int _estimatedMinutes;
+    private int _index;
+    private bool _started;
+    private bool _submitting;
+    private PlacementTestResponse? _result;
+    private string? _submitError;
+    private bool _openingStartModule;
+    private string? _startModuleError;
+
+    private ElementReference _questionRegion;
+    private ElementReference _resultRegion;
+    private bool _focusQuestion;
+    private bool _focusResult;
+
+    private PlacementQuestionDto? CurrentQuestion =>
+        _index >= 0 && _index < _questions.Count ? _questions[_index] : null;
+
+    private int CurrentNumber => _index + 1;
+
+    private bool IsLastQuestion => _questions.Count > 0 && _index >= _questions.Count - 1;
+
+    private string? SelectedOptionId =>
+        CurrentQuestion is { } question && _answers.TryGetValue(question.Id, out var optionId)
+            ? optionId
+            : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusQuestion)
+        {
+            _focusQuestion = false;
+            await _questionRegion.FocusAsync();
+        }
+
+        if (_focusResult)
+        {
+            _focusResult = false;
+            await _resultRegion.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+        ResetAttempt();
+
+        try
+        {
+            // Режим вопросов: POST без тела, docs/API_PERSONALIZATION.md §3.2.
+            var response = await Api.PostAsync<PlacementQuestionsResponse>("api/v1/placement-test");
+            if (response is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _questions = response.Questions;
+            _estimatedMinutes = response.EstimatedMinutes;
+            _status = LoadStatus.Success;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.ToPlacementMessage();
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private void Start()
+    {
+        if (_questions.Count == 0)
+        {
+            return;
+        }
+
+        ResetAttempt();
+        _started = true;
+        _focusQuestion = true;
+    }
+
+    private void Restart()
+    {
+        ResetAttempt();
+        _started = _questions.Count > 0;
+        _focusQuestion = _started;
+    }
+
+    private void SelectOption(string optionId)
+    {
+        if (_submitting || CurrentQuestion is not { } question)
+        {
+            return;
+        }
+
+        _answers[question.Id] = optionId;
+        _submitError = null;
+    }
+
+    private void Next()
+    {
+        if (_index >= _questions.Count - 1)
+        {
+            return;
+        }
+
+        _index++;
+        _focusQuestion = true;
+    }
+
+    private void Previous()
+    {
+        if (_index <= 0)
+        {
+            return;
+        }
+
+        _index--;
+        _focusQuestion = true;
+    }
+
+    private async Task SkipAsync()
+    {
+        if (CurrentQuestion is { } question)
+        {
+            _answers.Remove(question.Id);
+        }
+
+        _submitError = null;
+
+        if (IsLastQuestion)
+        {
+            await SubmitAsync();
+            return;
+        }
+
+        _index++;
+        _focusQuestion = true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_submitting || _questions.Count == 0)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _submitError = null;
+
+        try
+        {
+            var answers = _questions
+                .Where(question => _answers.ContainsKey(question.Id))
+                .Select(question => new PlacementAnswerDto(question.Id, _answers[question.Id]))
+                .ToList();
+
+            var response = await Api.PostJsonAsync<PlacementTestRequest, PlacementTestResponse>(
+                "api/v1/placement-test",
+                new PlacementTestRequest(answers));
+
+            if (response is null)
+            {
+                _submitError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            _result = response;
+            _started = false;
+            _startModuleError = null;
+            _focusResult = true;
+        }
+        catch (ApiException ex)
+        {
+            _submitError = ex.ToPlacementMessage();
+        }
+        catch (HttpRequestException)
+        {
+            _submitError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private async Task OpenStartModuleAsync()
+    {
+        if (_result?.StartModuleId is not { } moduleId || _openingStartModule)
+        {
+            return;
+        }
+
+        _openingStartModule = true;
+        _startModuleError = null;
+
+        try
+        {
+            var courses = await Api.GetJsonAsync<CourseSummary[]>("api/v1/content/courses") ?? [];
+            foreach (var course in courses.Where(course => course.Level == _result.Level))
+            {
+                var detail = await Api.GetJsonAsync<CourseDetail>($"api/v1/content/courses/{course.Id}");
+                if (detail is not null && detail.Modules.Any(module => module.Id == moduleId))
+                {
+                    Navigation.NavigateTo($"/courses/{detail.Id}#module-{moduleId}");
+                    return;
+                }
+            }
+
+            _startModuleError = "Стартовый модуль не найден в каталоге. Откройте каталог и выберите курс вручную.";
+        }
+        catch (ApiException ex)
+        {
+            _startModuleError = ex.ToPlacementMessage();
+        }
+        catch (HttpRequestException)
+        {
+            _startModuleError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _openingStartModule = false;
+        }
+    }
+
+    private static string LevelChangeText(PlacementTestResponse result)
+        => result.LevelRaised
+            ? $"Уровень повышен: {CefrLevel.Code(result.PreviousLevel)} → {result.LevelCode}."
+            : $"Уровень без изменений: {result.LevelCode}.";
+
+    private int QuestionTotal(int level)
+    {
+        var count = _questions.Count(question => question.Level == level);
+        return count > 0 ? count : 3;
+    }
+
+    private void ResetAttempt()
+    {
+        _answers.Clear();
+        _index = 0;
+        _started = false;
+        _submitting = false;
+        _result = null;
+        _submitError = null;
+        _startModuleError = null;
+        _openingStartModule = false;
+    }
+}
