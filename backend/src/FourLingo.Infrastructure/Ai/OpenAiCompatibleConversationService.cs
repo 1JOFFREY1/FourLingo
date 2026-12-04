@@ -15,6 +15,7 @@ namespace FourLingo.Infrastructure.Ai;
 public sealed partial class OpenAiCompatibleConversationService(
     IChatClient chatClient,
     OpenAiCompatibleOptions options,
+    OpenAiRequestBudget budget,
     ILogger<OpenAiCompatibleConversationService> logger) : IConversationService
 {
     private const string FallbackReply = "Let's continue our conversation.";
@@ -30,6 +31,13 @@ public sealed partial class OpenAiCompatibleConversationService(
         if (request.History.Count == 0 && string.IsNullOrWhiteSpace(request.UserText))
         {
             return new ConversationReply(OpeningLine(request.Scenario), SuggestedReplies: null);
+        }
+
+        if (!budget.TryAcquire())
+        {
+            LogBudgetExceeded(logger, request.Scenario, options.DailyRequestLimit);
+            throw new InvalidOperationException(
+                "The shared AI demo request budget is exhausted for today.");
         }
 
         var messages = BuildMessages(request);
@@ -152,4 +160,13 @@ public sealed partial class OpenAiCompatibleConversationService(
         ILogger logger,
         string scenario,
         Exception exception);
+
+    [LoggerMessage(
+        EventId = 4,
+        Level = LogLevel.Warning,
+        Message = "Дневной лимит запросов к AI исчерпан: {Limit} (сценарий {Scenario}).")]
+    private static partial void LogBudgetExceeded(
+        ILogger logger,
+        string scenario,
+        int limit);
 }

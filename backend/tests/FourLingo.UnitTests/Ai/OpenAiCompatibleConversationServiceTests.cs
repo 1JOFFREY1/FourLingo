@@ -16,6 +16,8 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
 
     private readonly RecordingChatClient _client = new();
 
+    private readonly OpenAiRequestBudget _budget = new(TimeProvider.System, Options);
+
     [Fact]
     public async Task OpeningLineComesFromTheCatalogueWithoutCallingTheProvider()
     {
@@ -111,6 +113,7 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
         var service = new OpenAiCompatibleConversationService(
             client,
             options,
+            new OpenAiRequestBudget(TimeProvider.System, options),
             NullLogger<OpenAiCompatibleConversationService>.Instance);
 
         await Assert.ThrowsAsync<TimeoutException>(() =>
@@ -120,6 +123,34 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
                     [new ConversationHistoryEntry(ConversationRole.Assistant, "Hello")],
                     "A coffee, please."),
                 CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DailyRequestBudgetStopsFurtherProviderCalls()
+    {
+        using var client = new RecordingChatClient();
+        var options = new OpenAiCompatibleOptions
+        {
+            ApiKey = "test-key",
+            DailyRequestLimit = 1
+        };
+        var budget = new OpenAiRequestBudget(TimeProvider.System, options);
+        var service = new OpenAiCompatibleConversationService(
+            client,
+            options,
+            budget,
+            NullLogger<OpenAiCompatibleConversationService>.Instance);
+        var request = new ConversationRequest(
+            ConversationScenarios.Cafe,
+            [new ConversationHistoryEntry(ConversationRole.Assistant, "Hello")],
+            "A coffee, please.");
+
+        await service.ReplyAsync(request, CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ReplyAsync(request, CancellationToken.None));
+
+        Assert.Equal(1, client.CallCount);
     }
 
     [Fact]
@@ -143,7 +174,7 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
     public void Dispose() => _client.Dispose();
 
     private OpenAiCompatibleConversationService CreateService() =>
-        new(_client, Options, NullLogger<OpenAiCompatibleConversationService>.Instance);
+        new(_client, Options, _budget, NullLogger<OpenAiCompatibleConversationService>.Instance);
 
     private sealed class HangingChatClient : IChatClient
     {

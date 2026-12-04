@@ -87,20 +87,18 @@ docker-compose.yml
 
 ```powershell
 dotnet restore backend/FourLingo.slnx
-dotnet user-secrets set "Jwt:SigningKey" "<ключ минимум 32 байта>" --project backend/src/FourLingo.Api
 dotnet run --project backend/src/FourLingo.Api
 ```
 
-Ключ JWT не хранится в репозитории — инструкция в [docs/GIT_GUIDE.md](docs/GIT_GUIDE.md), раздел 2.5.
+В Development уже заданы dev-ключ JWT и demo-ключ OpenRouter в `appsettings.Development.json`, поэтому для локального запуска user-secrets не нужны. Для production секреты задаются через user-secrets/переменные окружения, как описано в [docs/GIT_GUIDE.md](docs/GIT_GUIDE.md), раздел 2.5.
 
-ИИ-собеседник по умолчанию работает на mock. Чтобы включить реальный бесплатный OpenRouter:
+ИИ-собеседник в Development сразу работает через OpenRouter. Это **публичный demo-ключ** с общим лимитом **30 запросов в сутки на всех**; он не предназначен для production. Если нужно больше или свой аккаунт:
 
 ```powershell
-dotnet user-secrets set "Ai:Provider" "OpenRouter" --project backend/src/FourLingo.Api
 dotnet user-secrets set "Ai:OpenRouter:ApiKey" "sk-or-..." --project backend/src/FourLingo.Api
 ```
 
-Ключ создаётся в [OpenRouter Keys](https://openrouter.ai/keys); модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`. Free-модели могут тратить весь completion-бюджет на скрытый reasoning, поэтому провайдер отправляет `reasoning_effort = none`, а `MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Без ключа или при `Ai:Provider=Mock` приложение работает без сети.
+Модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`. Free-модели могут тратить весь completion-бюджет на скрытый reasoning, поэтому провайдер отправляет `reasoning_effort = none`, а `MaxOutputTokens` по умолчанию 800. При `Ai:Provider=Mock` приложение работает без сети.
 
 - API: `http://localhost:5182`
 - Swagger: `http://localhost:5182/swagger`
