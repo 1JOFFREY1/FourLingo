@@ -129,9 +129,9 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
 
     await adminPage.goto('/admin/stats');
 
-    const lessonRow = adminPage.locator('li, tr, article, div', { hasText: 'Урок без завершений' }).first();
+    const lessonRow = adminPage.locator('li', { hasText: 'Урок без завершений' });
     await expect(lessonRow).toBeVisible({ timeout: 15000 });
-    await expect(lessonRow.getByText('Черновик')).toBeVisible();
+    await expect(lessonRow.getByText('Черновик', { exact: true })).toBeVisible();
     await expect(lessonRow.getByText('—')).toHaveCount(2);
 
     // Проверяем отображение и порядок тем (Глаголы идут выше Приветствий) и бейдж «Слабая тема» строго по weak
