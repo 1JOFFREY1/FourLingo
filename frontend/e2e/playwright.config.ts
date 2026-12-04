@@ -21,8 +21,11 @@ export default defineConfig({
         ASPNETCORE_ENVIRONMENT: 'Development',
         Jwt__SigningKey: 'fourlingo-e2e-test-signing-key-32chars!',
         Database__MigrateOnStartup: 'true',
+        // The suite creates a fresh user per scenario; production limits would
+        // reject the run after 20 registrations per minute. Login stays at 20
+        // because auth.e2e.spec.ts verifies the 429/Retry-After behaviour.
         RateLimiting__LoginPermitLimit: '20',
-        RateLimiting__RegisterPermitLimit: '20',
+        RateLimiting__RegisterPermitLimit: '1000',
       },
     },
     {
