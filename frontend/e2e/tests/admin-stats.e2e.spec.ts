@@ -18,11 +18,15 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     await adminPage.goto('/admin/stats');
     await expect(adminPage.locator('h1')).toHaveText('Статистика', { timeout: 15000 });
     await expect(adminPage.getByText(String(before.totalUsers)).first()).toBeVisible();
+    const overviewSection = adminPage.locator('section[aria-labelledby="stats-overview-heading"]');
+    const activeCard = overviewSection.locator('article, section, div').filter({ hasText: 'Активные' }).first();
+    const completedCard = overviewSection.locator('article, section, div').filter({ hasText: 'Прохождения' }).first();
+
     await expect(
-      adminPage.getByText(`Сегодня · 7 дн: ${before.activeLast7Days} · 30 дн: ${before.activeLast30Days}`),
+      activeCard.getByText(`Сегодня · 7 дн: ${before.activeLast7Days} · 30 дн: ${before.activeLast30Days}`),
     ).toBeVisible();
     await expect(
-      adminPage.getByText(
+      completedCard.getByText(
         `Сегодня · 7 дн: ${before.completedLessonsLast7Days} · 30 дн: ${before.completedLessonsLast30Days}`,
       ),
     ).toBeVisible();
@@ -89,10 +93,10 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     await expect(adminPage.getByText(String(after.activeToday)).first()).toBeVisible();
     await expect(adminPage.getByText(String(after.completedLessonsToday)).first()).toBeVisible();
     await expect(
-      adminPage.getByText(`Сегодня · 7 дн: ${after.activeLast7Days} · 30 дн: ${after.activeLast30Days}`),
+      activeCard.getByText(`Сегодня · 7 дн: ${after.activeLast7Days} · 30 дн: ${after.activeLast30Days}`),
     ).toBeVisible();
     await expect(
-      adminPage.getByText(
+      completedCard.getByText(
         `Сегодня · 7 дн: ${after.completedLessonsLast7Days} · 30 дн: ${after.completedLessonsLast30Days}`,
       ),
     ).toBeVisible();
