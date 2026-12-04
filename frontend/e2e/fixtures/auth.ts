@@ -10,6 +10,19 @@ export interface UserCredentials {
 
 const API_BASE = process.env.API_BASE_URL || 'http://localhost:5182/api/v1';
 
+export interface LoginResult {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: {
+    id: string;
+    email: string;
+    displayName: string;
+    roles: string[];
+    emailConfirmed: boolean;
+  };
+}
+
 export function generateUniqueUser(): UserCredentials {
   const unique = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   return {
@@ -19,10 +32,21 @@ export function generateUniqueUser(): UserCredentials {
   };
 }
 
+/**
+ * Лог API с ссылками подтверждения email. По умолчанию webServer Playwright
+ * пишет его в frontend/e2e/backend.log; локальный прогон против уже запущенного
+ * API может передать свой путь через E2E_BACKEND_LOG.
+ */
+export function resolveBackendLogPath(): string {
+  return process.env.E2E_BACKEND_LOG
+    ? path.resolve(process.env.E2E_BACKEND_LOG)
+    : path.resolve(__dirname, '../backend.log');
+}
+
 export function extractConfirmPathFromLog(userId?: string): string {
-  const logPath = path.resolve(__dirname, '../backend.log');
+  const logPath = resolveBackendLogPath();
   if (!fs.existsSync(logPath)) {
-    throw new Error('Файл frontend/e2e/backend.log не найден');
+    throw new Error(`Файл лога API не найден: ${logPath}`);
   }
 
   const lines = fs.readFileSync(logPath, 'utf-8').split(/\r?\n/);
@@ -75,13 +99,24 @@ export async function createConfirmedStudent(request: APIRequestContext): Promis
   return user;
 }
 
-export async function loginViaApi(page: Page, email: string, password: string): Promise<void> {
-  const res = await page.request.post(`${API_BASE}/auth/login`, {
+/** Вход через API с явным контекстом: токен нужен спекам для сверки UI и API. */
+export async function loginWithRequest(
+  request: APIRequestContext,
+  email: string,
+  password: string,
+): Promise<LoginResult> {
+  const res = await request.post(`${API_BASE}/auth/login`, {
     data: { email, password },
   });
   if (!res.ok()) {
     throw new Error(`Ошибка входа через API для ${email}: ${res.status()}`);
   }
+
+  return (await res.json()) as LoginResult;
+}
+
+export async function loginViaApi(page: Page, email: string, password: string): Promise<LoginResult> {
+  return loginWithRequest(page.request, email, password);
 }
 
 type AuthFixtures = {
