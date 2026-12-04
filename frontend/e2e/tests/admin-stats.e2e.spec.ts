@@ -1,32 +1,55 @@
 import { test, expect, apiGet, apiPost } from '../fixtures/auth';
 
 test.describe('Админка: дашборд статистики (TC-ADM-UI-04)', () => {
-  test('TC-ADM-UI-04: обзор (activeToday и completedLessonsToday), уроки с null -> — и границы limit', async ({
+  test('TC-ADM-UI-04: обзор (active* и completedLessons* за сегодня/7/30 дней) и границы limit=0/101 для уроков и ошибок', async ({
     adminPage,
     studentPage,
   }) => {
     const before = await apiGet<{
       totalUsers: number;
       activeToday: number;
+      activeLast7Days: number;
+      activeLast30Days: number;
       completedLessonsToday: number;
+      completedLessonsLast7Days: number;
+      completedLessonsLast30Days: number;
     }>(adminPage, '/admin/stats/overview');
 
     await adminPage.goto('/admin/stats');
     await expect(adminPage.locator('h1')).toHaveText('Статистика', { timeout: 15000 });
     await expect(adminPage.getByText(String(before.totalUsers)).first()).toBeVisible();
+    await expect(
+      adminPage.getByText(`Сегодня · 7 дн: ${before.activeLast7Days} · 30 дн: ${before.activeLast30Days}`),
+    ).toBeVisible();
+    await expect(
+      adminPage.getByText(
+        `Сегодня · 7 дн: ${before.completedLessonsLast7Days} · 30 дн: ${before.completedLessonsLast30Days}`,
+      ),
+    ).toBeVisible();
 
-    // Проверка валидации границ limit=0 и limit=101 у полей
+    // Проверка границ limit=0 и limit=101 для уроков (#lessons-limit-input)
     await adminPage.locator('#lessons-limit-input').fill('0');
     await adminPage.locator('#lessons-limit-input').blur();
     await adminPage.locator('form').nth(0).getByRole('button', { name: 'Применить' }).click();
     await expect(adminPage.getByText('Укажите число от 1 до 100.').first()).toBeVisible();
+
+    await adminPage.locator('#lessons-limit-input').fill('101');
+    await adminPage.locator('#lessons-limit-input').blur();
+    await adminPage.locator('form').nth(0).getByRole('button', { name: 'Применить' }).click();
+    await expect(adminPage.getByText('Укажите число от 1 до 100.').first()).toBeVisible();
+
+    // Проверка границ limit=0 и limit=101 для ошибок (#errors-limit-input)
+    await adminPage.locator('#errors-limit-input').fill('0');
+    await adminPage.locator('#errors-limit-input').blur();
+    await adminPage.locator('form').nth(1).getByRole('button', { name: 'Применить' }).click();
+    await expect(adminPage.getByText('Укажите число от 1 до 100.').last()).toBeVisible();
 
     await adminPage.locator('#errors-limit-input').fill('101');
     await adminPage.locator('#errors-limit-input').blur();
     await adminPage.locator('form').nth(1).getByRole('button', { name: 'Применить' }).click();
     await expect(adminPage.getByText('Укажите число от 1 до 100.').last()).toBeVisible();
 
-    // Получаем первый доступный опубликованный курс и урок с упражнениями через API (без хардкода GUID)
+    // Получаем первый доступный опубликованный курс и урок через API (без хардкода GUID)
     const courses = await apiGet<Array<{ id: string; lessonCount: number }>>(studentPage, '/content/courses');
     const publishedCourse = courses.find((c) => c.lessonCount > 0);
     expect(publishedCourse).toBeTruthy();
@@ -36,7 +59,7 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     }>(studentPage, `/content/courses/${publishedCourse!.id}`);
     const targetLessonId = courseDetail.modules[0].lessons[0].id;
 
-    // Студент начинает и завершает попытку урока -> растут и activeToday, и completedLessonsToday
+    // Студент начинает и завершает попытку урока -> растут active* и completedLessons*
     const attempt = await apiPost<{ attemptId: string }>(
       studentPage,
       `/content/lessons/${targetLessonId}/attempts`,
@@ -47,19 +70,35 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     const after = await apiGet<{
       totalUsers: number;
       activeToday: number;
+      activeLast7Days: number;
+      activeLast30Days: number;
       completedLessonsToday: number;
+      completedLessonsLast7Days: number;
+      completedLessonsLast30Days: number;
     }>(adminPage, '/admin/stats/overview');
 
     expect(after.activeToday).toBeGreaterThanOrEqual(before.activeToday);
+    expect(after.activeLast7Days).toBeGreaterThanOrEqual(before.activeLast7Days);
+    expect(after.activeLast30Days).toBeGreaterThanOrEqual(before.activeLast30Days);
     expect(after.completedLessonsToday).toBeGreaterThanOrEqual(before.completedLessonsToday + 1);
+    expect(after.completedLessonsLast7Days).toBeGreaterThanOrEqual(before.completedLessonsLast7Days + 1);
+    expect(after.completedLessonsLast30Days).toBeGreaterThanOrEqual(before.completedLessonsLast30Days + 1);
 
     await adminPage.reload();
     await expect(adminPage.locator('h1')).toHaveText('Статистика', { timeout: 15000 });
     await expect(adminPage.getByText(String(after.activeToday)).first()).toBeVisible();
     await expect(adminPage.getByText(String(after.completedLessonsToday)).first()).toBeVisible();
+    await expect(
+      adminPage.getByText(`Сегодня · 7 дн: ${after.activeLast7Days} · 30 дн: ${after.activeLast30Days}`),
+    ).toBeVisible();
+    await expect(
+      adminPage.getByText(
+        `Сегодня · 7 дн: ${after.completedLessonsLast7Days} · 30 дн: ${after.completedLessonsLast30Days}`,
+      ),
+    ).toBeVisible();
   });
 
-  test('TC-ADM-UI-04: /stats/lessons рендерит null как —, /stats/errors сортирует по incorrectCount и показывает weak и пустое состояние', async ({
+  test('TC-ADM-UI-04: /stats/lessons рендерит null как —, /stats/errors сохраняет серверный порядок по контракту, показывает weak и пустое состояние', async ({
     adminPage,
   }) => {
     const nullLessonId = '11111111-1111-4111-8111-111111111111';
@@ -89,8 +128,8 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     });
 
     await adminPage.route('**/api/v1/admin/stats/errors*', async (route) => {
-      const url = route.request().url();
-      if (url.includes('limit=1')) {
+      const limitParam = new URL(route.request().url()).searchParams.get('limit');
+      if (limitParam === '1') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -129,18 +168,18 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
 
     await adminPage.goto('/admin/stats');
 
-    const lessonRow = adminPage.locator('li', { hasText: 'Урок без завершений' });
-    await expect(lessonRow).toBeVisible({ timeout: 15000 });
-    await expect(lessonRow.getByText('Черновик', { exact: true })).toBeVisible();
-    await expect(lessonRow.getByText('—')).toHaveCount(2);
+    const lessonCard = adminPage.locator('li', { hasText: 'Урок без завершений' });
+    await expect(lessonCard).toBeVisible({ timeout: 15000 });
+    await expect(lessonCard.getByText('Черновик', { exact: true })).toBeVisible();
+    await expect(lessonCard.getByText('—')).toHaveCount(2);
 
-    // Проверяем отображение и порядок тем (Глаголы идут выше Приветствий) и бейдж «Слабая тема» строго по weak
-    await expect(adminPage.getByText('Глаголы')).toBeVisible({ timeout: 15000 });
-    await expect(adminPage.getByText('Приветствия')).toBeVisible();
-    await expect(adminPage.getByText('Слабая тема')).toHaveCount(1);
-
-    const pageText = await adminPage.locator('main').innerText();
-    expect(pageText.indexOf('Глаголы')).toBeLessThan(pageText.indexOf('Приветствия'));
+    // Проверяем сохранение серверного порядка (incorrectCount убыв.) по контракту и бейдж «Слабая тема» строго по weak
+    const errorItems = adminPage.locator('ul[aria-label="Статистика ошибок по темам"] > li');
+    await expect(errorItems).toHaveCount(2, { timeout: 15000 });
+    await expect(errorItems.nth(0)).toContainText('Глаголы');
+    await expect(errorItems.nth(0).getByText('Слабая тема', { exact: true })).toBeVisible();
+    await expect(errorItems.nth(1)).toContainText('Приветствия');
+    await expect(errorItems.nth(1).getByText('Слабая тема')).toHaveCount(0);
 
     // Пустое состояние «Ошибок нет»
     await adminPage.locator('#errors-limit-input').fill('1');
