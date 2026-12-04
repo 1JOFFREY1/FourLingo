@@ -1,3 +1,4 @@
+using System.ClientModel;
 using System.Text;
 using FourLingo.Application.Abstractions;
 using FourLingo.Application.Admin;
@@ -24,10 +25,12 @@ using FourLingo.Infrastructure.Srs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
+using OpenAI;
 
 namespace FourLingo.Infrastructure;
 
@@ -71,6 +74,12 @@ public static class DependencyInjection
             .Get<ContentOptions>() ?? new ContentOptions();
 
         services.AddSingleton(contentOptions);
+
+        var aiOptions = configuration
+            .GetSection(AiOptions.SectionName)
+            .Get<AiOptions>() ?? new AiOptions();
+
+        services.AddSingleton(aiOptions);
 
         services.AddDataProtection();
 
@@ -146,7 +155,7 @@ public static class DependencyInjection
         services.AddScoped<IPlacementService, PlacementService>();
         services.AddScoped<ISrsService, SrsService>();
         services.AddScoped<IRecommendationsService, RecommendationsService>();
-        services.AddScoped<IConversationService, MockConversationService>();
+        AddConversationProvider(services, aiOptions);
         services.AddScoped<IConversationSessionService, ConversationSessionService>();
         services.AddScoped<IEmailSender, LogEmailSender>();
         services.AddSingleton<IEmailLinkBuilder, EmailLinkBuilder>();
@@ -155,5 +164,47 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
 
         return services;
+    }
+
+    private static void AddConversationProvider(
+        IServiceCollection services,
+        AiOptions aiOptions)
+    {
+        if (aiOptions.Provider.Equals("Mock", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IConversationService, MockConversationService>();
+            return;
+        }
+
+        if (!aiOptions.Provider.Equals("OpenRouter", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Unknown Ai:Provider '{aiOptions.Provider}'. Use 'Mock' or 'OpenRouter'.");
+        }
+
+        var openRouter = aiOptions.OpenRouter;
+        if (string.IsNullOrWhiteSpace(openRouter.ApiKey))
+        {
+            throw new InvalidOperationException(
+                "Ai:OpenRouter:ApiKey is not configured. Set it with user-secrets or an environment variable.");
+        }
+
+        if (string.IsNullOrWhiteSpace(openRouter.BaseUrl) || string.IsNullOrWhiteSpace(openRouter.Model))
+        {
+            throw new InvalidOperationException(
+                "Ai:OpenRouter:BaseUrl and Ai:OpenRouter:Model must not be empty.");
+        }
+
+        // OpenRouter is OpenAI-compatible, so one client covers its free models
+        // and any other compatible endpoint after a configuration change.
+        services.AddSingleton(openRouter);
+        services.AddSingleton<IChatClient>(_ =>
+            new OpenAIClient(
+                new ApiKeyCredential(openRouter.ApiKey),
+                new OpenAIClientOptions { Endpoint = new Uri(openRouter.BaseUrl) })
+            .GetChatClient(openRouter.Model)
+            .AsIChatClient());
+
+        services.AddScoped<IConversationService, OpenAiCompatibleConversationService>();
     }
 }

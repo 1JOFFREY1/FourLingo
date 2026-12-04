@@ -25,11 +25,11 @@
 | Входной тест | Определить CEFR-уровень и предложить стартовый модуль | `POST /api/v1/placement-test` |
 | SRS | Очередь повторения карточек, созданных автоматически из пройденных упражнений | `GET /api/v1/srs/due`, `POST /api/v1/srs/{cardId}/review` |
 | Рекомендации | Слабые темы пользователя со ссылками на уроки и упражнения | `GET /api/v1/recommendations` |
-| ИИ-собеседник | Диалог по сценарию с mock-ассистентом | `POST /api/v1/conversations`, `POST /api/v1/conversations/{id}/messages`, `GET /api/v1/conversations/{id}` |
+| ИИ-собеседник | Диалог по сценарию с mock- или OpenRouter-ассистентом | `POST /api/v1/conversations`, `POST /api/v1/conversations/{id}/messages`, `GET /api/v1/conversations/{id}` |
 
 ### 1.2. Что не входит
 
-- **Реальный OpenAI и любые платные провайдеры.** В MVP работает mock; контракт API от провайдера не зависит (§6.1).
+- **Платные провайдеры с SLA и промышленная модерация.** В MVP работает mock, опционально — бесплатный OpenRouter; контракт API от провайдера не зависит (§6.1).
 - **Ручной CRUD SRS-карточек.** Карточки создаёт только сервер из завершённых упражнений (§4.1); API создания, редактирования и удаления нет.
 - **Новый эндпоинт прогресса по темам.** `GET /api/v1/progress/topics` уже отдаёт `weak`, `accuracyPercent`, `answeredCount`, `code`, `name` (`docs/API_PROGRESS.md` §9.7). Рекомендации переиспользуют этот расчёт и **не заводят второй источник правды**.
 - **Окна аналитики «за неделю/месяц».** Точность по-прежнему считается по всему времени (`docs/API_PROGRESS.md` §8). Окна не входят и в этап 5: при их появлении меняется `API_PROGRESS.md`, а этот документ остаётся про персонализацию.
@@ -298,8 +298,18 @@ public interface IConversationService
 ```
 
 - `ConversationRequest` содержит `Scenario`, `History` (роли и тексты, не более 20 последних сообщений) и `UserText`; `ConversationReply` — `Text` и, опционально, `SuggestedReplies`.
-- MVP-реализация — `MockConversationService` в `Infrastructure/Ai`: детерминированные ответы по сценарию, без сети. Регистрация — в DI.
-- **Контракт API не зависит от провайдера.** Замена mock на OpenAI — новая реализация `IConversationService` и настройка DI/секретов; DTO, коды ошибок, маршруты и хранение сообщений не меняются. Никакие типы провайдера не попадают в `Application`/`Api`.
+- Реализации в `Infrastructure/Ai`: `MockConversationService` (детерминированные ответы без сети, по умолчанию) и `OpenAiCompatibleConversationService` (реальная модель через бесплатный OpenRouter). Выбор — конфигурация `Ai:Provider` (`Mock` или `OpenRouter`).
+- **Контракт API не зависит от провайдера.** Замена mock на реальную модель — новая реализация `IConversationService` и настройка DI/секретов; DTO, коды ошибок, маршруты и хранение сообщений не меняются. Никакие типы провайдера не попадают в `Application`/`Api`.
+- OpenRouter бесплатен для free-моделей: 50 запросов в день и 20 в минуту; после разовой покупки $10 лимит free-моделей — 1000 в день. Ключ создаётся на `https://openrouter.ai/keys` и хранится в user-secrets или переменной окружения `Ai__OpenRouter__ApiKey`, не в git:
+
+```bash
+dotnet user-secrets set "Ai:Provider" "OpenRouter" --project backend/src/FourLingo.Api
+dotnet user-secrets set "Ai:OpenRouter:ApiKey" "sk-or-..." --project backend/src/FourLingo.Api
+```
+
+- Модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`; бесплатные модели и их доступность меняются, поэтому `Ai:OpenRouter:Model` — конфигурация, а не константа. Free-модели часто расходуют часть completion-бюджета на reasoning, поэтому `Ai:OpenRouter:MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Endpoint `https://openrouter.ai/api/v1` OpenAI-совместим, поэтому тот же класс работает с Gemini или локальным Ollama после смены `BaseUrl`/`Model`.
+- Если ключ не задан или `Ai:Provider=Mock`, приложение работает на mock — CI и локальный запуск не зависят от сети. Ошибка провайдера или таймаут 10 с возвращаются клиенту как `503 ai_unavailable` по §6.4.
+- Начальная реплика сценария остаётся каталожной (см. §6.2) и не тратит токены; модель подключается начиная с ответа на первое сообщение пользователя.
 - Сервис не пишет в БД: сохранение сессии и сообщений — ответственность прикладного сервиса диалогов (`ConversationSessionService`), чтобы mock и реальный провайдер были взаимозаменяемы.
 
 ### 6.2. Сценарии
@@ -445,7 +455,7 @@ public interface IConversationService
 | `conversation_scenario_invalid` | 400 | Неизвестный код сценария |
 | `conversation_not_found` | 404 | Чужая или несуществующая сессия |
 | `conversation_limit_reached` | 429 | Исчерпана дневная квота сообщений; отдаётся `Retry-After` |
-| `ai_unavailable` | 503 | Провайдер диалога недоступен (заложено под OpenAI; mock не отдаёт) |
+| `ai_unavailable` | 503 | AI-провайдер недоступен (mock не отдаёт; OpenRouter — при ошибке или таймауте) |
 
 Пример ошибки `400`:
 

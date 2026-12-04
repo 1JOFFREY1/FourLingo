@@ -16,6 +16,12 @@ services:
       # is empty. Additional origins use Cors__AllowedOrigins__1, __2, ... —
       # .NET binds env arrays by index.
       Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN}"
+      # Mock by default: the API still starts without an AI secret. Set
+      # Ai__Provider=OpenRouter and Ai__OpenRouter__ApiKey in .env to use it.
+      Ai__Provider: "${Ai__Provider:-Mock}"
+      Ai__OpenRouter__ApiKey: "${Ai__OpenRouter__ApiKey:-}"
+      Ai__OpenRouter__Model: "${Ai__OpenRouter__Model:-nvidia/nemotron-3.5-lightning:free}"
+      Ai__OpenRouter__MaxOutputTokens: "${Ai__OpenRouter__MaxOutputTokens:-800}"
     volumes:
       - fourlingo-data:/data
 

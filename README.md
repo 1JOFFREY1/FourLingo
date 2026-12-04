@@ -19,7 +19,7 @@
 | Backend | C# / .NET 10, ASP.NET Core Web API, EF Core, SQLite |
 | Auth | ASP.NET Core Identity, JWT (access + refresh), подтверждение почты |
 | Frontend | Blazor WebAssembly, Razor Components, Tailwind CSS |
-| AI | Абстракция `IConversationService`: mock в MVP, OpenAI позже через `Microsoft.Extensions.AI` |
+| AI | Абстракция `IConversationService`: mock по умолчанию, реальный OpenRouter через `Microsoft.Extensions.AI` (`Ai:Provider=OpenRouter`) |
 | Тесты | xUnit, bUnit, Playwright |
 | Инфраструктура | Docker Compose, GitHub Actions, бесплатные тарифы хостинга |
 
@@ -92,6 +92,15 @@ dotnet run --project backend/src/FourLingo.Api
 ```
 
 Ключ JWT не хранится в репозитории — инструкция в [docs/GIT_GUIDE.md](docs/GIT_GUIDE.md), раздел 2.5.
+
+ИИ-собеседник по умолчанию работает на mock. Чтобы включить реальный бесплатный OpenRouter:
+
+```powershell
+dotnet user-secrets set "Ai:Provider" "OpenRouter" --project backend/src/FourLingo.Api
+dotnet user-secrets set "Ai:OpenRouter:ApiKey" "sk-or-..." --project backend/src/FourLingo.Api
+```
+
+Ключ создаётся в [OpenRouter Keys](https://openrouter.ai/keys); модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`. Free-модели часто тратят часть лимита на reasoning, поэтому `MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Без ключа или при `Ai:Provider=Mock` приложение работает без сети.
 
 - API: `http://localhost:5182`
 - Swagger: `http://localhost:5182/swagger`
