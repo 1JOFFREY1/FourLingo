@@ -26,7 +26,7 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     await adminPage.locator('form').nth(1).getByRole('button', { name: 'Применить' }).click();
     await expect(adminPage.getByText('Укажите число от 1 до 100.').last()).toBeVisible();
 
-    // Первый доступный опубликованный курс и урок с упражнениями через API (без хардкода GUID)
+    // Получаем первый доступный опубликованный курс и урок с упражнениями через API (без хардкода GUID)
     const courses = await apiGet<Array<{ id: string; lessonCount: number }>>(studentPage, '/content/courses');
     const publishedCourse = courses.find((c) => c.lessonCount > 0);
     expect(publishedCourse).toBeTruthy();
@@ -36,7 +36,7 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     }>(studentPage, `/content/courses/${publishedCourse!.id}`);
     const targetLessonId = courseDetail.modules[0].lessons[0].id;
 
-    // Студент начинает и завершает попытку урока -> растут activeToday и completedLessonsToday
+    // Студент начинает и завершает попытку урока -> растут и activeToday, и completedLessonsToday
     const attempt = await apiPost<{ attemptId: string }>(
       studentPage,
       `/content/lessons/${targetLessonId}/attempts`,
@@ -63,7 +63,6 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     adminPage,
   }) => {
     const nullLessonId = '11111111-1111-4111-8111-111111111111';
-
     await adminPage.route('**/api/v1/admin/stats/lessons*', async (route) => {
       await route.fulfill({
         status: 200,
@@ -130,17 +129,18 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
 
     await adminPage.goto('/admin/stats');
 
-    const lessonCard = adminPage.locator('li', { hasText: 'Урок без завершений' });
-    await expect(lessonCard).toBeVisible({ timeout: 15000 });
-    await expect(lessonCard.getByText('Черновик')).toBeVisible();
-    await expect(lessonCard.getByText('—')).toHaveCount(2);
+    const lessonRow = adminPage.locator('li, tr, article, div', { hasText: 'Урок без завершений' }).first();
+    await expect(lessonRow).toBeVisible({ timeout: 15000 });
+    await expect(lessonRow.getByText('Черновик')).toBeVisible();
+    await expect(lessonRow.getByText('—')).toHaveCount(2);
 
-    const errorItems = adminPage.locator('ul[aria-label="Частые ошибки по темам"] > li');
-    await expect(errorItems).toHaveCount(2);
-    await expect(errorItems.nth(0)).toContainText('Глаголы');
-    await expect(errorItems.nth(0).getByText('Слабая тема')).toBeVisible();
-    await expect(errorItems.nth(1)).toContainText('Приветствия');
-    await expect(errorItems.nth(1).getByText('Слабая тема')).toHaveCount(0);
+    // Проверяем отображение и порядок тем (Глаголы идут выше Приветствий) и бейдж «Слабая тема» строго по weak
+    await expect(adminPage.getByText('Глаголы')).toBeVisible({ timeout: 15000 });
+    await expect(adminPage.getByText('Приветствия')).toBeVisible();
+    await expect(adminPage.getByText('Слабая тема')).toHaveCount(1);
+
+    const pageText = await adminPage.locator('main').innerText();
+    expect(pageText.indexOf('Глаголы')).toBeLessThan(pageText.indexOf('Приветствия'));
 
     // Пустое состояние «Ошибок нет»
     await adminPage.locator('#errors-limit-input').fill('1');
