@@ -100,7 +100,7 @@ dotnet user-secrets set "Ai:Provider" "OpenRouter" --project backend/src/FourLin
 dotnet user-secrets set "Ai:OpenRouter:ApiKey" "sk-or-..." --project backend/src/FourLingo.Api
 ```
 
-Ключ создаётся в [OpenRouter Keys](https://openrouter.ai/keys); модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`. Free-модели часто тратят часть лимита на reasoning, поэтому `MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Без ключа или при `Ai:Provider=Mock` приложение работает без сети.
+Ключ создаётся в [OpenRouter Keys](https://openrouter.ai/keys); модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`. Free-модели могут тратить весь completion-бюджет на скрытый reasoning, поэтому провайдер отправляет `reasoning_effort = none`, а `MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Без ключа или при `Ai:Provider=Mock` приложение работает без сети.
 
 - API: `http://localhost:5182`
 - Swagger: `http://localhost:5182/swagger`

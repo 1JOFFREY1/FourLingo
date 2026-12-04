@@ -46,7 +46,12 @@ public sealed partial class OpenAiCompatibleConversationService(
                 new ChatOptions
                 {
                     MaxOutputTokens = options.MaxOutputTokens,
-                    Temperature = 0.7f
+                    Temperature = 0.7f,
+                    // Free OpenRouter reasoning models otherwise spend the
+                    // whole completion budget on hidden reasoning and return
+                    // an empty visible answer. OpenRouter maps this to
+                    // "reasoning_effort": "none".
+                    Reasoning = new ReasoningOptions { Effort = ReasoningEffort.None }
                 },
                 timeout.Token);
         }
