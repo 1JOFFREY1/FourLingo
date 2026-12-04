@@ -1,9 +1,9 @@
-﻿import { test, expect, apiGet, apiPost, apiDelete, loginViaApi } from '../fixtures/auth';
+import { test, expect, apiGet, apiPost, apiDelete, loginViaApi } from '../fixtures/auth';
 
 test.describe('Админка: CRUD курса, модуля, урока, 5 типов упражнений и публикация (TC-ADM-UI-02)', () => {
   test.setTimeout(120000);
 
-  test('TC-ADM-UI-02: полный цикл создания, конфликты 409, публикация в каталог и снятие в черновик', async ({
+  test('TC-ADM-UI-02: полный цикл создания, 409 order_conflict и content_in_use, якорь модуля, публикация и снятие в черновик', async ({
     adminPage,
     adminUser,
     studentPage,
@@ -12,9 +12,16 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
     const courseTitle = `E2E Course ${suffix}`;
     const moduleTitle = `E2E Module ${suffix}`;
     const lessonTitle = `E2E Lesson ${suffix}`;
+    const cleanCourseTitle = `E2E Clean Course ${suffix}`;
     let createdCourseId: string | undefined;
+    let cleanCourseId: string | undefined;
 
     try {
+      // Получаем реальный тег из /admin/tags для выбора по конкретному селектору #tag-{code}
+      const tags = await apiGet<Array<{ code: string; name: string }>>(adminPage, '/admin/tags');
+      expect(tags.length).toBeGreaterThan(0);
+      const selectedTag = tags[0];
+
       await adminPage.goto('/admin/courses');
       await expect(adminPage.locator('h1')).toHaveText('Курсы', { timeout: 15000 });
 
@@ -31,6 +38,7 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
 
       await expect(adminPage.locator('h1')).toHaveText(courseTitle, { timeout: 15000 });
       createdCourseId = adminPage.url().split('/').pop();
+      expect(createdCourseId).toBeTruthy();
 
       // 2. Создаём первый модуль (order = 1)
       await adminPage.getByRole('button', { name: 'Новый модуль' }).click();
@@ -39,13 +47,17 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
       await adminPage.getByRole('button', { name: 'Создать модуль' }).click();
       await expect(adminPage.getByText(moduleTitle)).toBeVisible({ timeout: 15000 });
 
-      // Проверяем 409 order_conflict при попытке создать второй модуль с order = 1
+      // Проверяем 409 order_conflict: текст ошибки про порядок внутри диалога
       await adminPage.getByRole('button', { name: 'Новый модуль' }).click();
       await adminPage.locator('#module-title').fill(`Conflict ${suffix}`);
       await adminPage.locator('#module-order').fill('1');
       await adminPage.getByRole('button', { name: 'Создать модуль' }).click();
-      await expect(adminPage.getByRole('dialog').locator('[role="alert"]')).toBeVisible({ timeout: 10000 });
-      await adminPage.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
+      const conflictDialog = adminPage.getByRole('dialog');
+      await expect(conflictDialog).toBeVisible();
+      await expect(conflictDialog.locator('[role="alert"]')).toContainText(/порядк|повторяется|занят/i, {
+        timeout: 10000,
+      });
+      await conflictDialog.getByRole('button', { name: 'Закрыть' }).click();
 
       // 3. Создаём урок в модуле
       await adminPage.getByRole('button', { name: 'Новый урок' }).click();
@@ -60,7 +72,7 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
 
       // 4. Добавляем упражнения всех 5 типов
 
-      // 4.1 Choice (2 варианта, 1 правильный) + выбор темы
+      // 4.1 Choice (2 варианта, 1 правильный) + конкретный тег #tag-{code}
       await adminPage.getByRole('button', { name: 'Новое упражнение' }).click();
       await adminPage.locator('#exercise-type').selectOption('choice');
       await adminPage.locator('#exercise-order').fill('1');
@@ -68,10 +80,7 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
       await adminPage.locator('#option-0-text').fill('Hello');
       await adminPage.locator('#option-1-text').fill('Goodbye');
       await adminPage.locator('#option-0-correct').check();
-      const greetingsCheckbox = adminPage.locator('input[type="checkbox"]').first();
-      if ((await greetingsCheckbox.count()) > 0) {
-        await greetingsCheckbox.check();
-      }
+      await adminPage.locator(`#tag-${selectedTag.code}`).check();
       await adminPage.getByRole('button', { name: 'Создать упражнение' }).click();
       await expect(adminPage.getByText(`Choice prompt ${suffix}`)).toBeVisible({ timeout: 15000 });
 
@@ -114,30 +123,48 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
       await adminPage.getByRole('button', { name: 'Создать упражнение' }).click();
       await expect(adminPage.getByText(`AudioStub prompt ${suffix}`)).toBeVisible({ timeout: 15000 });
 
-      // 5. Публикуем курс и проверяем его появление в /courses под студентом
+      // 5. Публикуем курс и проверяем /courses + открытие модуля-якоря
       await adminPage.goto('/admin/courses');
       const createdCard = adminPage.locator('li', { hasText: courseTitle });
       await createdCard.getByRole('button', { name: 'Опубликовать' }).click();
       await expect(createdCard.getByText('Опубликован')).toBeVisible({ timeout: 15000 });
 
+      const tree = await apiGet<{
+        modules: Array<{ id: string; lessons: Array<{ id: string }> }>;
+      }>(adminPage, `/admin/courses/${createdCourseId}`);
+      const createdModuleId = tree.modules[0].id;
+      const createdLessonId = tree.modules[0].lessons[0].id;
+
       await studentPage.goto('/courses');
       await expect(studentPage.getByText(courseTitle)).toBeVisible({ timeout: 15000 });
 
-      // Студент завершает попытку созданного урока, чтобы он попал в выборку статистики
-      const treeForAttempt = await apiGet<{
-        modules: Array<{ lessons: Array<{ id: string }> }>;
-      }>(adminPage, `/admin/courses/${createdCourseId}`);
-      const createdLessonId = treeForAttempt.modules[0].lessons[0].id;
+      await studentPage.goto(`/courses/${createdCourseId}#module-${createdModuleId}`);
+      const moduleAnchor = studentPage.locator(`#module-${createdModuleId}`);
+      await expect(moduleAnchor).toBeVisible({ timeout: 15000 });
+      await expect(moduleAnchor.getByText(lessonTitle)).toBeVisible();
 
-      const attempt = await apiPost<{ attemptId: string }>(studentPage, `/content/lessons/${createdLessonId}/attempts`);
-      await apiPost(studentPage, `/content/attempts/${attempt.attemptId}/complete`);
+      // Студент проходит урок, чтобы контент стал «используемым» для 409 content_in_use
+      const attempt = await apiPost<{ attemptId: string }>(
+        studentPage,
+        `/content/lessons/${createdLessonId}/attempts`,
+        {},
+      );
+      await apiPost(studentPage, `/content/attempts/${attempt.attemptId}/complete`, {});
 
-      // 6. Снимаем курс с публикации и проверяем бейдж «Черновик» в /admin/stats
+      // 6. Снимаем курс с публикации и проверяем 409 content_in_use при удалении используемого курса
       await adminPage.goto('/admin/courses');
       const publishedCard = adminPage.locator('li', { hasText: courseTitle });
       await publishedCard.getByRole('button', { name: 'Снять с публикации' }).click();
       await expect(publishedCard.getByText('Черновик')).toBeVisible({ timeout: 15000 });
 
+      await publishedCard.getByRole('button', { name: 'Удалить' }).click();
+      const deleteDialog = adminPage.getByRole('dialog');
+      await deleteDialog.getByRole('button', { name: 'Удалить курс' }).click();
+      await expect(deleteDialog.getByText('Не удалось удалить курс')).toBeVisible({ timeout: 10000 });
+      await deleteDialog.getByRole('button', { name: 'Отмена' }).click();
+      await expect(publishedCard).toBeVisible();
+
+      // 7. Снятый с публикации курс виден в /admin/stats с бейджем «Черновик»
       await adminPage.goto('/admin/stats');
       await adminPage.locator('#lessons-limit-input').fill('100');
       await adminPage.locator('#lessons-limit-input').blur();
@@ -146,33 +173,37 @@ test.describe('Админка: CRUD курса, модуля, урока, 5 ти
       const statsLessonCard = adminPage.locator('li', { hasText: lessonTitle });
       await expect(statsLessonCard).toBeVisible({ timeout: 15000 });
       await expect(statsLessonCard.getByText('Черновик')).toBeVisible();
+
+      // 8. Полный цикл очистки неиспользуемого контента: курс -> модуль -> урок -> удаление самого курса
+      const cleanCourse = await apiPost<{ id: string }>(adminPage, '/admin/courses', {
+        title: cleanCourseTitle,
+        description: 'Чистый курс для проверки удаления',
+        level: 1,
+      });
+      cleanCourseId = cleanCourse.id;
+
+      const cleanMod = await apiPost<{ id: string }>(adminPage, `/admin/courses/${cleanCourseId}/modules`, {
+        title: `Clean Mod ${suffix}`,
+        order: 1,
+      });
+      const cleanLes = await apiPost<{ id: string }>(adminPage, `/admin/modules/${cleanMod.id}/lessons`, {
+        title: `Clean Lesson ${suffix}`,
+        order: 1,
+      });
+
+      await apiDelete(adminPage, `/admin/lessons/${cleanLes.id}`);
+      await apiDelete(adminPage, `/admin/modules/${cleanMod.id}`);
+      await apiDelete(adminPage, `/admin/courses/${cleanCourseId}`);
+      cleanCourseId = undefined;
     } finally {
-      // Очистка созданного тестового контента
-      if (createdCourseId) {
+      if (cleanCourseId) {
         try {
           await loginViaApi(adminPage, adminUser.email, adminUser.password);
-          const tree = await apiGet<{
-            modules: Array<{
-              id: string;
-              lessons: Array<{ id: string; exercises: Array<{ id: string }> }>;
-            }>;
-          }>(adminPage, `/admin/courses/${createdCourseId}`);
-
-          for (const mod of tree.modules) {
-            for (const les of mod.lessons) {
-              for (const ex of les.exercises) {
-                await apiDelete(adminPage, `/admin/exercises/${ex.id}`);
-              }
-              await apiDelete(adminPage, `/admin/lessons/${les.id}`);
-            }
-            await apiDelete(adminPage, `/admin/modules/${mod.id}`);
-          }
+          await apiDelete(adminPage, `/admin/courses/${cleanCourseId}`);
         } catch {
-          // Игнорируем ошибки очистки, если курс не успел создаться
+          // Игнорируем ошибку повторной очистки
         }
       }
     }
   });
 });
-
-

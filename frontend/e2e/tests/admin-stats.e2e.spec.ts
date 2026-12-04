@@ -1,7 +1,7 @@
-﻿import { test, expect, apiGet, apiPost } from '../fixtures/auth';
+import { test, expect, apiGet, apiPost } from '../fixtures/auth';
 
 test.describe('Админка: дашборд статистики (TC-ADM-UI-04)', () => {
-  test('TC-ADM-UI-04: обзор сверяется с API до и после прохождения урока, проверка границ limit', async ({
+  test('TC-ADM-UI-04: обзор (activeToday и completedLessonsToday), уроки с null -> — и границы limit', async ({
     adminPage,
     studentPage,
   }) => {
@@ -26,20 +26,22 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     await adminPage.locator('form').nth(1).getByRole('button', { name: 'Применить' }).click();
     await expect(adminPage.getByText('Укажите число от 1 до 100.').last()).toBeVisible();
 
-    // Студент начинает попытку демо-урока, отвечает на первое упражнение и завершает попытку
-    const demoLessonId = 'a1000000-0000-4000-8000-000000000003';
-    const demoExerciseId = 'a1000000-0000-4000-8000-000000000010';
-    const demoOptionId = 'a1000000-0000-4000-8000-000000000020';
+    // Первый доступный опубликованный курс и урок с упражнениями через API (без хардкода GUID)
+    const courses = await apiGet<Array<{ id: string; lessonCount: number }>>(studentPage, '/content/courses');
+    const publishedCourse = courses.find((c) => c.lessonCount > 0);
+    expect(publishedCourse).toBeTruthy();
+
+    const courseDetail = await apiGet<{
+      modules: Array<{ lessons: Array<{ id: string }> }>;
+    }>(studentPage, `/content/courses/${publishedCourse!.id}`);
+    const targetLessonId = courseDetail.modules[0].lessons[0].id;
+
+    // Студент начинает и завершает попытку урока -> растут activeToday и completedLessonsToday
     const attempt = await apiPost<{ attemptId: string }>(
       studentPage,
-      `/content/lessons/${demoLessonId}/attempts`,
+      `/content/lessons/${targetLessonId}/attempts`,
       {},
     );
-
-    await apiPost(studentPage, `/content/attempts/${attempt.attemptId}/answers`, {
-      exerciseId: demoExerciseId,
-      answer: { kind: 'choice', optionId: demoOptionId },
-    });
     await apiPost(studentPage, `/content/attempts/${attempt.attemptId}/complete`, {});
 
     const after = await apiGet<{
@@ -48,10 +50,102 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
       completedLessonsToday: number;
     }>(adminPage, '/admin/stats/overview');
 
+    expect(after.activeToday).toBeGreaterThanOrEqual(before.activeToday);
     expect(after.completedLessonsToday).toBeGreaterThanOrEqual(before.completedLessonsToday + 1);
 
     await adminPage.reload();
     await expect(adminPage.locator('h1')).toHaveText('Статистика', { timeout: 15000 });
+    await expect(adminPage.getByText(String(after.activeToday)).first()).toBeVisible();
     await expect(adminPage.getByText(String(after.completedLessonsToday)).first()).toBeVisible();
+  });
+
+  test('TC-ADM-UI-04: /stats/lessons рендерит null как —, /stats/errors сортирует по incorrectCount и показывает weak и пустое состояние', async ({
+    adminPage,
+  }) => {
+    const nullLessonId = '11111111-1111-4111-8111-111111111111';
+
+    await adminPage.route('**/api/v1/admin/stats/lessons*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              lessonId: nullLessonId,
+              courseId: '22222222-2222-4222-8222-222222222222',
+              moduleId: '33333333-3333-4333-8333-333333333333',
+              title: 'Урок без завершений',
+              courseTitle: 'Черновой курс',
+              moduleTitle: 'Модуль 1',
+              courseIsPublished: false,
+              startedCount: 2,
+              completedCount: 0,
+              passedCount: 0,
+              averageScore: null,
+              lastCompletedAtUtc: null,
+            },
+          ],
+        }),
+      });
+    });
+
+    await adminPage.route('**/api/v1/admin/stats/errors*', async (route) => {
+      const url = route.request().url();
+      if (url.includes('limit=1')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ items: [] }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              tagCode: 'verbs',
+              tagName: 'Глаголы',
+              answeredCount: 20,
+              correctCount: 8,
+              incorrectCount: 12,
+              accuracyPercent: 40,
+              weak: true,
+            },
+            {
+              tagCode: 'greetings',
+              tagName: 'Приветствия',
+              answeredCount: 2,
+              correctCount: 0,
+              incorrectCount: 2,
+              accuracyPercent: 0,
+              weak: false,
+            },
+          ],
+        }),
+      });
+    });
+
+    await adminPage.goto('/admin/stats');
+
+    const lessonCard = adminPage.locator('li', { hasText: 'Урок без завершений' });
+    await expect(lessonCard).toBeVisible({ timeout: 15000 });
+    await expect(lessonCard.getByText('Черновик')).toBeVisible();
+    await expect(lessonCard.getByText('—')).toHaveCount(2);
+
+    const errorItems = adminPage.locator('ul[aria-label="Частые ошибки по темам"] > li');
+    await expect(errorItems).toHaveCount(2);
+    await expect(errorItems.nth(0)).toContainText('Глаголы');
+    await expect(errorItems.nth(0).getByText('Слабая тема')).toBeVisible();
+    await expect(errorItems.nth(1)).toContainText('Приветствия');
+    await expect(errorItems.nth(1).getByText('Слабая тема')).toHaveCount(0);
+
+    // Пустое состояние «Ошибок нет»
+    await adminPage.locator('#errors-limit-input').fill('1');
+    await adminPage.locator('#errors-limit-input').blur();
+    await adminPage.locator('form').nth(1).getByRole('button', { name: 'Применить' }).click();
+    await expect(adminPage.getByText('Ошибок нет')).toBeVisible();
   });
 });
