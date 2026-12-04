@@ -65,6 +65,7 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
         Assert.NotNull(_client.Options);
         Assert.Equal(Options.MaxOutputTokens, _client.Options.MaxOutputTokens);
         Assert.Equal(0.7f, _client.Options.Temperature);
+        Assert.Equal(ReasoningEffort.None, _client.Options.Reasoning?.Effort);
     }
 
     [Fact]
