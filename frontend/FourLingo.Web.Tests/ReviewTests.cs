@@ -78,6 +78,39 @@ public sealed class ReviewTests : BunitContext
     }
 
     [Fact]
+    public void Recommendations_WithSuggestedLesson_ShowsLessonLink()
+    {
+        var lessonId = Guid.NewGuid();
+        _api.GetJsonHandler = _ => new RecommendationsResponse(
+            [Item(tagCode: "greetings", tagName: "Приветствия") with { SuggestedLessonId = lessonId }],
+            Message: null);
+
+        var section = Render<RecommendationsSection>();
+
+        section.WaitForAssertion(() =>
+        {
+            Assert.Contains("Повторить тему", section.Markup);
+            Assert.Contains($"/lessons/{lessonId}", section.Markup);
+        });
+    }
+
+    [Fact]
+    public void Recommendations_WithoutSuggestedLesson_HidesLessonLink()
+    {
+        _api.GetJsonHandler = _ => new RecommendationsResponse(
+            [Item(tagCode: "greetings", tagName: "Приветствия")],
+            Message: null);
+
+        var section = Render<RecommendationsSection>();
+
+        section.WaitForAssertion(() =>
+        {
+            Assert.Contains("Приветствия", section.Markup);
+            Assert.DoesNotContain("Повторить тему", section.Markup);
+        });
+    }
+
+    [Fact]
     public void Recommendations_Empty_ShowsDefaultEmptyState()
     {
         _api.GetJsonHandler = _ => new RecommendationsResponse([], Message: null);

@@ -49,6 +49,14 @@
                                 <ProgressBar Label="@($"Точность по теме: {item.TagName}")"
                                              Value="@item.AccuracyPercent"
                                              Size="ControlSize.Small" />
+
+                                @if (item.SuggestedLessonId is { } lessonId)
+                                {
+                                    <NavLink href="@($"/lessons/{lessonId}")"
+                                             class="font-semibold text-brand-600 hover:text-brand-700">
+                                        Повторить тему
+                                    </NavLink>
+                                }
                             </div>
                         </Card>
                     </li>
