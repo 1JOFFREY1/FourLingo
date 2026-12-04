@@ -19,8 +19,8 @@ test.describe('Админка: дашборд статистики (TC-ADM-UI-04
     await expect(adminPage.locator('h1')).toHaveText('Статистика', { timeout: 15000 });
     await expect(adminPage.getByText(String(before.totalUsers)).first()).toBeVisible();
     const overviewSection = adminPage.locator('section[aria-labelledby="stats-overview-heading"]');
-    const activeCard = overviewSection.locator('article, section, div').filter({ hasText: 'Активные' }).first();
-    const completedCard = overviewSection.locator('article, section, div').filter({ hasText: 'Прохождения' }).first();
+    const activeCard = overviewSection.locator('.grid > div').nth(1);
+    const completedCard = overviewSection.locator('.grid > div').nth(2);
 
     await expect(
       activeCard.getByText(`Сегодня · 7 дн: ${before.activeLast7Days} · 30 дн: ${before.activeLast30Days}`),
