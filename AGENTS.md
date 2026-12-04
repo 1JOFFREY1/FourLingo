@@ -10,7 +10,7 @@ FourLingo — веб-платформа для изучения английск
 
 - Backend: C# / .NET 10, ASP.NET Core Web API, EF Core, SQLite, ASP.NET Identity + JWT.
 - Frontend: Blazor WebAssembly, Razor Components, Tailwind CSS; состояние через DI (Scoped/Singleton).
-- AI: `IConversationService`, mock в MVP, OpenAI позже через `Microsoft.Extensions.AI`.
+- AI: `IConversationService`; `MockConversationService` по умолчанию, `OpenAiCompatibleConversationService` через бесплатный OpenRouter (`Ai:Provider=OpenRouter`) на `Microsoft.Extensions.AI`.
 - Тесты: xUnit, bUnit, Playwright.
 - Инфраструктура: Docker Compose, GitHub Actions, бесплатные тарифы.
 
@@ -47,7 +47,7 @@ FourLingo — веб-платформа для изучения английск
 - Этапы 1–2 завершены: каркас (solution, EF Core + SQLite, Identity-схема, Swagger, health-check, Docker, CI), UI-kit, аутентификация и профиль; QA auth закрыт (#20, #21).
 - Этап 3 завершён: контент и уроки (#29–#36), каталог UI (#47), плеер и экран результата (#101/#105), компоненты упражнений (#115), E2E урока (#107).
 - Этап 4 завершён: XP, уровни, стрик, дневная цель, достижения и аналитика (#66, PR #69–#72, #74, #75), дашборд `/progress` (#117), виджеты в профиле (PR #76), тест-кейсы (#112).
-- Этап 5 завершён: входной тест (#128), SRS и рекомендации (#84, PR #86/#87), mock-чат `/chat` (#123, PR #88/#89), тест-кейсы (#116).
+- Этап 5 завершён: входной тест (#128), SRS и рекомендации (#84, PR #86/#87), mock-чат `/chat` (#123, PR #88/#89), тест-кейсы (#116). Реальный ИИ-провайдер добавлен опционально: `Ai:Provider=OpenRouter`, ключ — в user-secrets/env.
 - Этап 6 завершён: Admin API (#90–#94), UI курсов/модулей (#121), уроков/упражнений/тем (#127), пользователей/ролей (#129), статистики (#130), тест-кейсы (#120).
 - Открытые задачи: QA E2E этапов 4–6 (#131–#133), auth-тесты (#55), защита `tailwind.css` (#126), техдолг `LoadState<T>` (#134), эта синхронизация документации (#135).
 - Инварианты: `main` защищена, только PR + 1 approval + squash-merge; ветки `feature/<issue>-<name>`, `fix/...`, `docs/...`, `test/...`, `chore/...`; UTF-8 без BOM, не менять переводы строк; генерируемый `frontend/FourLingo.UI/wwwroot/tailwind.css` пересобирать перед пушем (`cd frontend && npm run build:css`); секреты не коммитить.
