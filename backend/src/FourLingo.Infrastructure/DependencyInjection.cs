@@ -198,6 +198,7 @@ public static class DependencyInjection
         // OpenRouter is OpenAI-compatible, so one client covers its free models
         // and any other compatible endpoint after a configuration change.
         services.AddSingleton(openRouter);
+        services.AddSingleton<OpenAiRequestBudget>();
         services.AddSingleton<IChatClient>(_ =>
             new OpenAIClient(
                 new ApiKeyCredential(openRouter.ApiKey),

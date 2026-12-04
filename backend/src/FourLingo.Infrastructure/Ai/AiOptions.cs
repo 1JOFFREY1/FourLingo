@@ -36,6 +36,12 @@ public sealed class OpenAiCompatibleOptions
     /// </summary>
     public int MaxOutputTokens { get; set; } = 800;
 
+    /// <summary>
+    /// Process-wide daily cap for the shared demo key. The free OpenRouter tier
+    /// allows far fewer requests than four learners would produce in a day.
+    /// </summary>
+    public int DailyRequestLimit { get; set; } = 30;
+
     /// <summary>Provider-side timeout; the API returns <c>ai_unavailable</c> on expiry.</summary>
     public int TimeoutSeconds { get; set; } = 10;
 }

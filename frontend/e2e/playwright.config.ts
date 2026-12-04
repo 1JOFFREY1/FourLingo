@@ -20,6 +20,9 @@ export default defineConfig({
       env: {
         ASPNETCORE_ENVIRONMENT: 'Development',
         Jwt__SigningKey: 'fourlingo-e2e-test-signing-key-32chars!',
+        // appsettings.Development.json has a shared demo OpenRouter key; E2E
+        // must stay deterministic and not spend that key.
+        Ai__Provider: 'Mock',
         Database__MigrateOnStartup: 'true',
         // The suite creates a fresh user per scenario; production limits would
         // reject the run after 20 registrations per minute. Login stays at 20

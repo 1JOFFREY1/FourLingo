@@ -22,6 +22,7 @@ services:
       Ai__OpenRouter__ApiKey: "${Ai__OpenRouter__ApiKey:-}"
       Ai__OpenRouter__Model: "${Ai__OpenRouter__Model:-nvidia/nemotron-3.5-lightning:free}"
       Ai__OpenRouter__MaxOutputTokens: "${Ai__OpenRouter__MaxOutputTokens:-800}"
+      Ai__OpenRouter__DailyRequestLimit: "${Ai__OpenRouter__DailyRequestLimit:-30}"
     volumes:
       - fourlingo-data:/data
 

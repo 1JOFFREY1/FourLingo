@@ -300,15 +300,16 @@ public interface IConversationService
 - `ConversationRequest` содержит `Scenario`, `History` (роли и тексты, не более 20 последних сообщений) и `UserText`; `ConversationReply` — `Text` и, опционально, `SuggestedReplies`.
 - Реализации в `Infrastructure/Ai`: `MockConversationService` (детерминированные ответы без сети, по умолчанию) и `OpenAiCompatibleConversationService` (реальная модель через бесплатный OpenRouter). Выбор — конфигурация `Ai:Provider` (`Mock` или `OpenRouter`).
 - **Контракт API не зависит от провайдера.** Замена mock на реальную модель — новая реализация `IConversationService` и настройка DI/секретов; DTO, коды ошибок, маршруты и хранение сообщений не меняются. Никакие типы провайдера не попадают в `Application`/`Api`.
-- OpenRouter бесплатен для free-моделей: 50 запросов в день и 20 в минуту; после разовой покупки $10 лимит free-моделей — 1000 в день. Ключ создаётся на `https://openrouter.ai/keys` и хранится в user-secrets или переменной окружения `Ai__OpenRouter__ApiKey`, не в git:
+- OpenRouter бесплатен для free-моделей: 50 запросов в день и 20 в минуту; после разовой покупки $10 лимит free-моделей — 1000 в день. В **Development** уже включён публичный demo-ключ из `appsettings.Development.json`, чтобы клонированный проект сразу запускал реальный чат. Это только демо: ключ виден всем, его лимит общий, и он не должен использоваться в production. Для production ключ задаётся через user-secrets/`Ai__OpenRouter__ApiKey`:
+- Глобальный предохранитель `Ai:OpenRouter:DailyRequestLimit` (по умолчанию **30**) ограничивает число запросов к провайдеру в сутки суммарно по всем пользователям. Это защищает общий demo-ключ от исчерпания одним человеком; после лимита API возвращает `503 ai_unavailable`. Пользовательская квота 50 сообщений/сутки остаётся отдельной.
 
 ```bash
-dotnet user-secrets set "Ai:Provider" "OpenRouter" --project backend/src/FourLingo.Api
+# Development уже работает без этих команд. Для своего ключа/деплоя:
 dotnet user-secrets set "Ai:OpenRouter:ApiKey" "sk-or-..." --project backend/src/FourLingo.Api
 ```
 
 - Модель по умолчанию — `nvidia/nemotron-3.5-lightning:free`; бесплатные модели и их доступность меняются, поэтому `Ai:OpenRouter:Model` — конфигурация, а не константа. Free-модели могут расходовать весь completion-бюджет на скрытый reasoning, поэтому провайдер явно отправляет `reasoning_effort = none`, а `Ai:OpenRouter:MaxOutputTokens` по умолчанию 800. Если free-модель не отвечает, проверь настройки приватности OpenRouter (разрешение free-моделей) и выбери другую модель с суффиксом `:free`. Endpoint `https://openrouter.ai/api/v1` OpenAI-совместим, поэтому тот же класс работает с Gemini или локальным Ollama после смены `BaseUrl`/`Model`.
-- Если ключ не задан или `Ai:Provider=Mock`, приложение работает на mock — CI и локальный запуск не зависят от сети. Ошибка провайдера или таймаут 10 с возвращаются клиенту как `503 ai_unavailable` по §6.4.
+- Если `Ai:Provider=Mock`, приложение работает без сети — CI и интеграционные тесты используют этот режим. Ошибка провайдера, исчерпанный demo-бюджет или таймаут 10 с возвращаются клиенту как `503 ai_unavailable` по §6.4.
 - Начальная реплика сценария остаётся каталожной (см. §6.2) и не тратит токены; модель подключается начиная с ответа на первое сообщение пользователя.
 - Сервис не пишет в БД: сохранение сессии и сообщений — ответственность прикладного сервиса диалогов (`ConversationSessionService`), чтобы mock и реальный провайдер были взаимозаменяемы.
 
