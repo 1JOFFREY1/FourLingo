@@ -43,35 +43,19 @@
         _status = LoadStatus.Loading;
         _error = null;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<AchievementCatalogResponse>("api/v1/progress/achievements", ct),
+            raw => raw is null
+                ? (false, default(AchievementCatalogResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _achievements.Count == 0 ? null : new AchievementCatalogResponse(_achievements));
 
-        try
+        if (result.IsSuccess)
         {
-            var response = await Api.GetJsonAsync<AchievementCatalogResponse>("api/v1/progress/achievements", cts.Token);
-            if (response is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
+            _achievements = result.Value!.Achievements;
+        }
 
-            _achievements = response.Achievements;
-            _status = LoadStatus.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+        _error = result.Error;
+        _status = result.Status;
     }
 }

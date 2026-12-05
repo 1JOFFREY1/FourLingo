@@ -533,44 +533,30 @@
         _error = null;
         _isCourseMissing = false;
 
-        try
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<CourseAdminDetail>($"api/v1/admin/courses/{CourseId}", ct),
+            raw => raw is null
+                ? (false, default(CourseAdminDetail)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _course);
+
+        if (result.IsSuccess)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var course = await Api.GetJsonAsync<CourseAdminDetail>(
-                $"api/v1/admin/courses/{CourseId}",
-                cts.Token);
-
-            if (course is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
-
-            _course = course;
+            _course = result.Value;
             await LoadTagsAsync();
             _status = LoadStatus.Success;
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex) when (ex.Code == "course_not_found")
+
+        if (result.Exception?.Code == "course_not_found")
         {
             _isCourseMissing = true;
             _status = LoadStatus.Error;
+            return;
         }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+
+        _error = result.Error;
+        _status = LoadStatus.Error;
     }
 
     /// <summary>
@@ -581,16 +567,19 @@
     {
         _tagsUnavailable = false;
 
-        try
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<List<TopicTagAdmin>>("api/v1/admin/tags", ct),
+            raw => (true, raw ?? [], (string?)null),
+            _tags as List<TopicTagAdmin>);
+
+        if (result.IsSuccess)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            _tags = await Api.GetJsonAsync<List<TopicTagAdmin>>("api/v1/admin/tags", cts.Token) ?? [];
+            _tags = result.Value ?? [];
+            return;
         }
-        catch (Exception ex) when (ex is ApiException or OperationCanceledException or HttpRequestException)
-        {
-            _tags = [];
-            _tagsUnavailable = true;
-        }
+
+        _tags = [];
+        _tagsUnavailable = true;
     }
 
     private void OpenCreateModule()
@@ -790,54 +779,44 @@
         _dialogError = null;
         _serverErrors = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            if (!await request(cts.Token))
-            {
-                _dialogError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                return;
-            }
+        var result = await PageLoad.RunAsync(
+            async ct => await request(ct),
+            raw => raw
+                ? (true, true, (string?)null)
+                : (false, false, PageLoad.EmptyMessage));
 
+        if (result.IsSuccess)
+        {
             CloseDialog();
-            await LoadAsync();
-        }
-        catch (ApiException ex) when (ex.Code == "validation_error")
-        {
-            _serverErrors = ex.Errors;
-        }
-        catch (ApiException ex) when (ex.Code == "order_conflict")
-        {
-            // Конфликт порядка — ошибка поля, а не всего запроса: оставляем диалог открытым.
-            _serverErrors = new Dictionary<string, string[]>
-            {
-                [orderField] = ["Такой порядок уже занят. Выберите свободный номер."]
-            };
-        }
-        catch (ApiException ex) when (ex.Code == "topic_tag_not_found")
-        {
-            _serverErrors = new Dictionary<string, string[]>
-            {
-                [nameof(ExerciseAdminRequest.TagCodes)] =
-                    ["Такой темы больше нет. Перезагрузите страницу и выберите другую."]
-            };
-        }
-        catch (OperationCanceledException)
-        {
-            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-        }
-        catch (ApiException ex)
-        {
-            _dialogError = ex.Message;
-        }
-        catch (HttpRequestException)
-        {
-            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
             _isBusy = false;
+            await LoadAsync();
+            return;
         }
+
+        switch (result.Exception?.Code)
+        {
+            case "validation_error":
+                _serverErrors = result.Exception.Errors;
+                break;
+            case "order_conflict":
+                _serverErrors = new Dictionary<string, string[]>
+                {
+                    [orderField] = ["Такой порядок уже занят. Выберите свободный номер."]
+                };
+                break;
+            case "topic_tag_not_found":
+                _serverErrors = new Dictionary<string, string[]>
+                {
+                    [nameof(ExerciseAdminRequest.TagCodes)] =
+                        ["Такой темы больше нет. Перезагрузите страницу и выберите другую."]
+                };
+                break;
+            default:
+                _dialogError = result.Error;
+                break;
+        }
+
+        _isBusy = false;
     }
 
     private Task DeleteModuleAsync() =>
@@ -871,34 +850,26 @@
         _isBusy = true;
         _dialogError = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await Api.DeleteAsync(url, cts.Token);
+        var result = await PageLoad.RunAsync<object?>(
+            async ct =>
+            {
+                await Api.DeleteAsync(url, ct);
+                return true;
+            });
 
+        if (result.IsSuccess)
+        {
             CloseDialog();
-            await LoadAsync();
-        }
-        catch (ApiException ex) when (ex.Code == "content_in_use")
-        {
-            _dialogError = contentInUseMessage;
-        }
-        catch (OperationCanceledException)
-        {
-            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-        }
-        catch (ApiException ex)
-        {
-            _dialogError = ex.Message;
-        }
-        catch (HttpRequestException)
-        {
-            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
             _isBusy = false;
+            await LoadAsync();
+            return;
         }
+
+        _dialogError = result.Exception?.Code == "content_in_use"
+            ? contentInUseMessage
+            : result.Error;
+
+        _isBusy = false;
     }
 
     private static string ExerciseTypeLabel(string type) => type switch

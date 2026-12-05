@@ -71,45 +71,30 @@
 
         _isSaving = true;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-        try
-        {
-            var response = await Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
+        var result = await PageLoad.RunAsync(
+            ct => Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
                 "api/v1/progress/daily-goal",
                 new SetDailyGoalRequest(targetXp),
-                cts.Token);
+                ct),
+            raw => raw is null
+                ? (false, default(DailyGoalResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null));
 
-            if (response is null)
-            {
-                _saveError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                return;
-            }
+        _isSaving = false;
 
+        if (result.IsSuccess)
+        {
             _saved = true;
+            return;
         }
-        catch (OperationCanceledException)
+
+        if (result.Exception is { Code: "daily_goal_invalid" } ex)
         {
-            _saveError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _fieldError = ex.Message;
         }
-        catch (ApiException ex)
+        else
         {
-            if (ex.Code == "daily_goal_invalid")
-            {
-                _fieldError = ex.Message;
-            }
-            else
-            {
-                _saveError = ex.Message;
-            }
-        }
-        catch (HttpRequestException)
-        {
-            _saveError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
-            _isSaving = false;
+            _saveError = result.Error;
         }
     }
 

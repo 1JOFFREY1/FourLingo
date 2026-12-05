@@ -1,4 +1,4 @@
-﻿@page "/admin/users/{UserId:guid}"
+@page "/admin/users/{UserId:guid}"
 @attribute [Authorize(Roles = "Admin")]
 @using System.Globalization
 @inject IApiClient Api
@@ -193,42 +193,30 @@
         _roleActionError = null;
         _roleSuccessMessage = null;
 
-        try
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<AdminUser>($"api/v1/admin/users/{UserId}", ct),
+            raw => raw is null
+                ? (false, default(AdminUser)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _user);
+
+        if (result.IsSuccess)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.GetJsonAsync<AdminUser>($"api/v1/admin/users/{UserId}", cts.Token);
-
-            if (response is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
-
-            _user = response;
-            _selectedRole = response.Role;
+            _user = result.Value;
+            _selectedRole = result.Value!.Role;
             _status = LoadStatus.Success;
+            return;
         }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound || ex.Code == "user_not_found")
+
+        if (result.Exception?.StatusCode == System.Net.HttpStatusCode.NotFound || result.Exception?.Code == "user_not_found")
         {
             _notFound = true;
             _status = LoadStatus.Error;
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+
+        _error = result.Error;
+        _status = LoadStatus.Error;
     }
 
     private async Task SubmitRoleAsync()
@@ -288,57 +276,54 @@
         _roleActionError = null;
         _roleSuccessMessage = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var updated = await Api.PatchJsonAsync<SetUserRoleRequest, AdminUser>(
+        var result = await PageLoad.RunAsync(
+            ct => Api.PatchJsonAsync<SetUserRoleRequest, AdminUser>(
                 $"api/v1/admin/users/{_user.Id}/role",
                 new SetUserRoleRequest(targetRole),
-                cts.Token);
+                ct),
+            raw => raw is null
+                ? (false, default(AdminUser)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _user);
 
-            if (updated is null)
-            {
-                _roleActionError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                return;
-            }
-
-            _user = updated;
-            _selectedRole = updated.Role;
-            _roleSuccessMessage = $"Роль пользователя сохранена: {updated.Role}.";
-        }
-        catch (ApiException ex) when (ex.Code == "role_invalid")
+        if (result.IsSuccess)
         {
-            _roleFieldError = ex.Message;
-            _selectedRole = _user.Role;
-        }
-        catch (ApiException ex) when (ex.Code == "last_admin")
-        {
-            _selectedRole = _user.Role;
-            _roleActionError = "Нельзя снять роль с последнего администратора.";
-        }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound || ex.Code == "user_not_found")
-        {
-            _notFound = true;
-            _status = LoadStatus.Error;
-        }
-        catch (OperationCanceledException)
-        {
-            _selectedRole = _user.Role;
-            _roleActionError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-        }
-        catch (ApiException ex)
-        {
-            _selectedRole = _user.Role;
-            _roleActionError = ex.Message;
-        }
-        catch (HttpRequestException)
-        {
-            _selectedRole = _user.Role;
-            _roleActionError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
+            _user = result.Value;
+            _selectedRole = result.Value!.Role;
+            _roleSuccessMessage = $"Роль пользователя сохранена: {result.Value.Role}.";
             _isSavingRole = false;
+            return;
         }
+
+        switch (result.Exception?.Code)
+        {
+            case "role_invalid":
+                _roleFieldError = result.Error;
+                _selectedRole = _user.Role;
+                break;
+            case "last_admin":
+                _selectedRole = _user.Role;
+                _roleActionError = "Нельзя снять роль с последнего администратора.";
+                break;
+            case "user_not_found":
+                _notFound = true;
+                _status = LoadStatus.Error;
+                break;
+            default:
+                if (result.Exception?.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    _notFound = true;
+                    _status = LoadStatus.Error;
+                }
+                else
+                {
+                    _selectedRole = _user.Role;
+                    _roleActionError = result.Error;
+                }
+
+                break;
+        }
+
+        _isSavingRole = false;
     }
 }

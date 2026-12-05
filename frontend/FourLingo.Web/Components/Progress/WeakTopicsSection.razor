@@ -66,36 +66,20 @@
         _status = LoadStatus.Loading;
         _error = null;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<TopicsResponse>("api/v1/progress/topics", ct),
+            raw => raw is null
+                ? (false, default(TopicsResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _weak.Count == 0 ? null : new TopicsResponse(_weak));
 
-        try
+        if (result.IsSuccess)
         {
-            var response = await Api.GetJsonAsync<TopicsResponse>("api/v1/progress/topics", cts.Token);
-            if (response is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
-
             // Порог слабости (accuracy < 60 при answeredCount >= 5) считает бэкенд, клиент только показывает флаг weak.
-            _weak = response.Topics.Where(topic => topic.Weak).ToList();
-            _status = LoadStatus.Success;
+            _weak = result.Value!.Topics.Where(topic => topic.Weak).ToList();
         }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+
+        _error = result.Error;
+        _status = result.Status;
     }
 }

@@ -1,4 +1,4 @@
-﻿@page "/admin/stats"
+@page "/admin/stats"
 @attribute [Authorize(Roles = "Admin")]
 @using System.Globalization
 @inject IApiClient Api
@@ -367,35 +367,22 @@
         _overviewStatus = LoadStatus.Loading;
         _overviewError = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.GetJsonAsync<StatsOverview>("api/v1/admin/stats/overview", cts.Token);
-            if (response is null)
-            {
-                _overviewError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _overviewStatus = LoadStatus.Error;
-                return;
-            }
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<StatsOverview>("api/v1/admin/stats/overview", ct),
+            raw => raw is null
+                ? (false, default(StatsOverview)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _overview);
 
-            _overview = response;
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
             _overviewStatus = LoadStatus.Success;
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _overviewError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _overviewStatus = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _overviewError = ex.Message;
-            _overviewStatus = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _overviewError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _overviewStatus = LoadStatus.Error;
-        }
+
+        _overviewError = result.Error;
+        _overviewStatus = LoadStatus.Error;
     }
 
     private async Task ApplyLessonsLimitAsync()
@@ -417,44 +404,31 @@
         _lessonsError = null;
         _lessonsLimitError = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.GetJsonAsync<LessonStatsResponse>(
-                $"api/v1/admin/stats/lessons?limit={limit}",
-                cts.Token);
-            if (response is null)
-            {
-                _lessonsError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _lessonsStatus = LoadStatus.Error;
-                return;
-            }
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<LessonStatsResponse>($"api/v1/admin/stats/lessons?limit={limit}", ct),
+            raw => raw is null
+                ? (false, default(LessonStatsResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _lessons.Count == 0 ? null : new LessonStatsResponse(_lessons));
 
-            _lessons = response.Items;
+        if (result.IsSuccess)
+        {
+            _lessons = result.Value!.Items;
             _lessonsLimit = limit;
             _lessonsLimitInput = limit.ToString(CultureInfo.InvariantCulture);
             _lessonsStatus = LoadStatus.Success;
+            return;
         }
-        catch (ApiException ex) when (ex.Code == "validation_error")
+
+        if (result.Exception?.Code == "validation_error")
         {
-            _lessonsLimitError = ExtractFieldError(ex, "limit");
+            _lessonsLimitError = ExtractFieldError(result.Exception, "limit");
             _lessonsStatus = LoadStatus.Success;
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _lessonsError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _lessonsStatus = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _lessonsError = ex.Message;
-            _lessonsStatus = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _lessonsError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _lessonsStatus = LoadStatus.Error;
-        }
+
+        _lessonsError = result.Error;
+        _lessonsStatus = LoadStatus.Error;
     }
 
     private Task ReloadLessonsAsync() => LoadLessonsAsync(_lessonsLimit);
@@ -478,44 +452,31 @@
         _errorsError = null;
         _errorsLimitError = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.GetJsonAsync<TopicErrorStatsResponse>(
-                $"api/v1/admin/stats/errors?limit={limit}",
-                cts.Token);
-            if (response is null)
-            {
-                _errorsError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _errorsStatus = LoadStatus.Error;
-                return;
-            }
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<TopicErrorStatsResponse>($"api/v1/admin/stats/errors?limit={limit}", ct),
+            raw => raw is null
+                ? (false, default(TopicErrorStatsResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _topicErrors.Count == 0 ? null : new TopicErrorStatsResponse(_topicErrors));
 
-            _topicErrors = response.Items;
+        if (result.IsSuccess)
+        {
+            _topicErrors = result.Value!.Items;
             _errorsLimit = limit;
             _errorsLimitInput = limit.ToString(CultureInfo.InvariantCulture);
             _errorsStatus = LoadStatus.Success;
+            return;
         }
-        catch (ApiException ex) when (ex.Code == "validation_error")
+
+        if (result.Exception?.Code == "validation_error")
         {
-            _errorsLimitError = ExtractFieldError(ex, "limit");
+            _errorsLimitError = ExtractFieldError(result.Exception, "limit");
             _errorsStatus = LoadStatus.Success;
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _errorsError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _errorsStatus = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _errorsError = ex.Message;
-            _errorsStatus = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _errorsError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _errorsStatus = LoadStatus.Error;
-        }
+
+        _errorsError = result.Error;
+        _errorsStatus = LoadStatus.Error;
     }
 
     private Task ReloadErrorsAsync() => LoadErrorsAsync(_errorsLimit);
