@@ -1,4 +1,5 @@
 using System.Net;
+using AngleSharp.Dom;
 using Bunit;
 using FourLingo.Web.Pages;
 using FourLingo.Web.Services;
@@ -43,11 +44,19 @@ public sealed class AuthPagesTests : BunitContext
             900,
             new AuthUser(Guid.NewGuid(), "anna@example.com", "Анна", StudentRoles, true));
 
+    private static IElement InputByLabel<T>(IRenderedComponent<T> page, string labelText)
+        where T : IComponent
+    {
+        var label = page.FindAll("label")
+            .First(candidate => candidate.TextContent.TrimStart().StartsWith(labelText, StringComparison.Ordinal));
+        var id = label.GetAttribute("for");
+        return page.Find($"#{id}");
+    }
+
     private static void FillLogin(IRenderedComponent<Login> page, string email, string password)
     {
-        var inputs = page.FindAll("input");
-        inputs[0].Input(email);
-        inputs[1].Input(password);
+        InputByLabel(page, "Email").Input(email);
+        InputByLabel(page, "Пароль").Input(password);
     }
 
     private static void FillRegistration(
@@ -57,11 +66,16 @@ public sealed class AuthPagesTests : BunitContext
         string password,
         string passwordConfirmation)
     {
-        var inputs = page.FindAll("input");
-        inputs[0].Input(email);
-        inputs[1].Input(displayName);
-        inputs[2].Input(password);
-        inputs[3].Input(passwordConfirmation);
+        InputByLabel(page, "Email").Input(email);
+        InputByLabel(page, "Имя").Input(displayName);
+        InputByLabel(page, "Пароль").Input(password);
+        InputByLabel(page, "Повторите пароль").Input(passwordConfirmation);
+    }
+
+    private static void FillResetPassword(IRenderedComponent<ResetPassword> page, string password)
+    {
+        InputByLabel(page, "Новый пароль").Input(password);
+        InputByLabel(page, "Повторите пароль").Input(password);
     }
 
     private string CurrentUri => Services.GetRequiredService<NavigationManager>().Uri;
@@ -261,9 +275,7 @@ public sealed class AuthPagesTests : BunitContext
         Navigate("/reset-password?Email=anna%40example.com&Token=valid-token");
         var page = Render<ResetPassword>();
 
-        var inputs = page.FindAll("input");
-        inputs[0].Input("secret-1");
-        inputs[1].Input("secret-1");
+        FillResetPassword(page, "secret-1");
         page.Find("form").Submit();
 
         page.WaitForAssertion(() =>
@@ -271,6 +283,103 @@ public sealed class AuthPagesTests : BunitContext
             Assert.Contains("Пароль изменён", page.Markup);
             Assert.Equal("http://localhost/reset-password", CurrentUri);
         });
+    }
+
+    [Fact]
+    public void Login_HttpRequestException_ShowsServerUnavailable()
+    {
+        _authApi.LoginHandler = _ => Task.FromException<LoginResponse>(new HttpRequestException("network down"));
+
+        var page = Render<Login>();
+        FillLogin(page, "anna@example.com", "secret-1");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("Не удалось связаться с сервером", page.Find(".fl-alert").TextContent));
+    }
+
+    [Fact]
+    public void Login_Locked_ShowsTooManyAttempts()
+    {
+        _authApi.LoginHandler = _ => Task.FromException<LoginResponse>(Problem(HttpStatusCode.Locked));
+
+        var page = Render<Login>();
+        FillLogin(page, "anna@example.com", "secret-1");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("Слишком много неудачных попыток", page.Find(".fl-alert").TextContent));
+    }
+
+    [Fact]
+    public void ConfirmEmail_ExpiredToken_ShowsExpiredMessage()
+    {
+        _authApi.ConfirmEmailHandler = _ => Task.FromException(
+            Problem(HttpStatusCode.BadRequest, code: "expired_token"));
+
+        Navigate($"/confirm-email?UserId={Guid.NewGuid()}&Token=expired-token");
+        var page = Render<ConfirmEmail>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Срок действия ссылки истёк", page.Markup);
+            Assert.Contains("Отправить письмо ещё раз", page.Markup);
+        });
+    }
+
+    [Fact]
+    public void ConfirmEmail_EmptyLink_ShowsMissingDataMessage()
+    {
+        Navigate("/confirm-email");
+        var page = Render<ConfirmEmail>();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("В ссылке нет данных подтверждения", page.Markup));
+    }
+
+    [Fact]
+    public void ResetPassword_ExpiredToken_ShowsExpiredMessage()
+    {
+        _authApi.ResetPasswordHandler = _ => Task.FromException(
+            Problem(HttpStatusCode.BadRequest, code: "expired_token"));
+
+        Navigate("/reset-password?Email=anna%40example.com&Token=expired-token");
+        var page = Render<ResetPassword>();
+        FillResetPassword(page, "secret-1");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("Срок действия ссылки истёк", page.Find(".fl-alert").TextContent));
+    }
+
+    [Fact]
+    public void ResetPassword_WeakPassword_ShowsRequirementsMessage()
+    {
+        _authApi.ResetPasswordHandler = _ => Task.FromException(
+            Problem(HttpStatusCode.BadRequest, code: "weak_password"));
+
+        Navigate("/reset-password?Email=anna%40example.com&Token=valid-token");
+        var page = Render<ResetPassword>();
+        FillResetPassword(page, "secret-1");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("Пароль не соответствует требованиям", page.Find(".fl-alert").TextContent));
+    }
+
+    [Fact]
+    public void ResetPassword_InvalidToken_ShowsInvalidMessage()
+    {
+        _authApi.ResetPasswordHandler = _ => Task.FromException(
+            Problem(HttpStatusCode.BadRequest, code: "invalid_token"));
+
+        Navigate("/reset-password?Email=anna%40example.com&Token=bad-token");
+        var page = Render<ResetPassword>();
+        FillResetPassword(page, "secret-1");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("Ссылка недействительна", page.Find(".fl-alert").TextContent));
     }
 
     [Fact]

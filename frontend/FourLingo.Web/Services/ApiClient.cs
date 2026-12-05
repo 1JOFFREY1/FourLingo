@@ -155,13 +155,13 @@ public class ApiClient : IApiClient, IDisposable
                 _tokens.Set(refreshed.AccessToken);
                 return true;
             }
+            catch (ApiException ex) when (ex.IsTransient())
+            {
+                throw;
+            }
             catch (ApiException)
             {
                 _tokens.Set(null);
-                return false;
-            }
-            catch (HttpRequestException)
-            {
                 return false;
             }
         }
