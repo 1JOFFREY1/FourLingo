@@ -1,0 +1,10 @@
+.git
+.gitignore
+.vs
+.idea
+**/bin
+**/obj
+**/TestResults
+**/*.db
+**/*.db-shm
+**/*.db-wal
