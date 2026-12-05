@@ -160,13 +160,14 @@ public sealed class AuthStateProviderTests
     }
 
     [Fact]
-    public void UpdateDisplayName_WhenAnonymous_DoesNothing()
+    public async Task UpdateDisplayName_WhenAnonymous_DoesNothing()
     {
         var provider = Build();
 
         provider.UpdateDisplayName("Кто-то");
 
-        Assert.False(provider.GetAuthenticationStateAsync().Result.User.Identity!.IsAuthenticated);
+        var state = await provider.GetAuthenticationStateAsync();
+        Assert.False(state.User.Identity!.IsAuthenticated);
     }
 
     [Fact]
