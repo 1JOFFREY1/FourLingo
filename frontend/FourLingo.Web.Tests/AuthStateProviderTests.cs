@@ -27,7 +27,6 @@ public sealed class AuthStateProviderTests
             StudentRoles,
             "Europe/Minsk",
             1,
-            1,
             EmailConfirmed: true,
             DateTimeOffset.UtcNow);
 
