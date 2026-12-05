@@ -1,0 +1,11 @@
+.git
+.gitignore
+.vs
+.idea
+**/bin
+**/obj
+**/node_modules
+e2e
+**/TestResults
+**/playwright-report
+**/test-results

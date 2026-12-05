@@ -92,7 +92,10 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Swagger is on in Development and can be switched on for a demo deployment
+// with Swagger__Enabled=true. It stays off by default, so a real production
+// instance does not expose the API explorer unless asked to.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();

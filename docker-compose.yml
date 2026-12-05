@@ -1,21 +1,29 @@
 services:
   api:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./backend
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
       # Explicit: the aspnet image defaults to Production, but the deployment
       # environment is a security switch (Secure cookies, Swagger, CORS).
       ASPNETCORE_ENVIRONMENT: Production
+      # Behind nginx: take the client IP from X-Forwarded-For so per-IP rate
+      # limits apply per visitor instead of per proxy.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       ConnectionStrings__Default: "Data Source=/data/fourlingo.db;Default Timeout=30"
       Database__MigrateOnStartup: "true"
       Jwt__SigningKey: "${JWT_SIGNING_KEY}"
       # Production CORS is an explicit allow-list and the API fails fast when it
       # is empty. Additional origins use Cors__AllowedOrigins__1, __2, ... —
-      # .NET binds env arrays by index.
-      Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN}"
+      # .NET binds env arrays by index. The web container proxies the API on its
+      # own origin, so this origin is mostly needed for direct API access.
+      Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN:-http://localhost:8081}"
+      # Absolute public URL of the web app, used in confirmation/reset emails.
+      Frontend__BaseUrl: "${FRONTEND_BASE_URL:-http://localhost:8081}"
+      # Swagger stays off by default; switch it on only for a demo instance.
+      Swagger__Enabled: "${SWAGGER_ENABLED:-false}"
       # Mock by default: the API still starts without an AI secret. Set
       # Ai__Provider=OpenRouter and Ai__OpenRouter__ApiKey in .env to use it.
       Ai__Provider: "${Ai__Provider:-Mock}"
@@ -25,6 +33,18 @@ services:
       Ai__OpenRouter__DailyRequestLimit: "${Ai__OpenRouter__DailyRequestLimit:-30}"
     volumes:
       - fourlingo-data:/data
+
+  web:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8081:8080"
+    environment:
+      # Same-origin reverse proxy to the API container.
+      API_UPSTREAM: "http://api:8080"
 
 volumes:
   fourlingo-data:

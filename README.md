@@ -69,6 +69,7 @@ docker-compose.yml
 - [Тест-кейсы персонализации и ИИ (этап 5)](docs/PERSONALIZATION_TEST_CASES.md)
 - [Тест-кейсы админ-панели (этап 6)](docs/ADMIN_TEST_CASES.md)
 - [Гайд по Git и командной работе](docs/GIT_GUIDE.md)
+- [Деплой MVP на бесплатном тарифе](docs/DEPLOY.md)
 
 ## Команда
 
