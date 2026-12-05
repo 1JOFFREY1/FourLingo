@@ -1,0 +1,135 @@
+@namespace FourLingo.Web.Components
+@using System.Globalization
+@inject IApiClient Api
+
+<div class="flex flex-col gap-fl-3">
+    @if (_saved)
+    {
+        <Alert Variant="AlertVariant.Success" Title="Дневная цель обновлена"
+               Message="Новая цель начнёт действовать со следующего дня." />
+    }
+
+    @if (_saveError is not null)
+    {
+        <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить цель" Message="@_saveError" />
+    }
+
+    <form class="flex flex-col gap-fl-3" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+        <SelectField Id="daily-goal"
+                     Label="Дневная цель"
+                     @bind-Value="_selected"
+                     Options="_options"
+                     ErrorText="@_fieldError"
+                     HelperText="От 10 до 500 XP. Новая цель действует со следующего дня." />
+
+        <div>
+            <Button Type="submit" IsLoading="_isSaving">Сохранить цель</Button>
+        </div>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int TargetXp { get; set; }
+
+    private IReadOnlyList<SelectOption> _options = [];
+    private string? _selected;
+    private string? _fieldError;
+    private string? _saveError;
+    private bool _isSaving;
+    private bool _saved;
+    private bool _isInitialized;
+
+    protected override void OnParametersSet()
+    {
+        if (_isInitialized)
+        {
+            return;
+        }
+
+        _isInitialized = true;
+        _selected = TargetXp.ToString(CultureInfo.InvariantCulture);
+        _options = BuildOptions(TargetXp);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _saved = false;
+        _saveError = null;
+        _fieldError = null;
+
+        if (!int.TryParse(_selected, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetXp)
+            || targetXp is < 10 or > 500)
+        {
+            _fieldError = "Выберите значение от 10 до 500 XP.";
+            return;
+        }
+
+        _isSaving = true;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var response = await Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
+                "api/v1/progress/daily-goal",
+                new SetDailyGoalRequest(targetXp),
+                cts.Token);
+
+            if (response is null)
+            {
+                _saveError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            _saved = true;
+        }
+        catch (OperationCanceledException)
+        {
+            _saveError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            if (ex.Code == "daily_goal_invalid")
+            {
+                _fieldError = ex.Message;
+            }
+            else
+            {
+                _saveError = ex.Message;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            _saveError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private static IReadOnlyList<SelectOption> BuildOptions(int current)
+    {
+        var options = Enumerable.Range(1, 50)
+            .Select(step => step * 10)
+            .Select(value => new SelectOption(
+                value.ToString(CultureInfo.InvariantCulture),
+                $"{value} XP"))
+            .ToList();
+
+        // Сервер принимает любое значение 10..500, поэтому нестандартную текущую цель тоже показываем.
+        if (current is >= 10 and <= 500 && current % 10 != 0)
+        {
+            options.Insert(0, new SelectOption(
+                current.ToString(CultureInfo.InvariantCulture),
+                $"{current} XP"));
+        }
+
+        return options;
+    }
+}

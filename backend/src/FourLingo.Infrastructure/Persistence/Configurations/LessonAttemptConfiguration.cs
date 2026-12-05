@@ -14,6 +14,12 @@ public sealed class LessonAttemptConfiguration : IEntityTypeConfiguration<Lesson
         builder.Property(attempt => attempt.StartedAtUtc).IsRequired();
         builder.Property(attempt => attempt.XpEarned).HasDefaultValue(0).IsRequired();
         builder.HasIndex(attempt => new { attempt.UserId, attempt.LessonId, attempt.CompletedAtUtc });
+
+        // §9.4 (#81b): the overview reads the latest started/completed attempt
+        // per user, and the lesson statistics groups completions by lesson.
+        builder.HasIndex(attempt => attempt.StartedAtUtc);
+        builder.HasIndex(attempt => attempt.CompletedAtUtc);
+        builder.HasIndex(attempt => new { attempt.LessonId, attempt.CompletedAtUtc });
         builder.HasOne<AppUser>()
             .WithMany()
             .HasForeignKey(attempt => attempt.UserId)

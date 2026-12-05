@@ -10,7 +10,7 @@ FourLingo — веб-платформа для изучения английск
 
 - Backend: C# / .NET 10, ASP.NET Core Web API, EF Core, SQLite, ASP.NET Identity + JWT.
 - Frontend: Blazor WebAssembly, Razor Components, Tailwind CSS; состояние через DI (Scoped/Singleton).
-- AI: `IConversationService`, mock в MVP, OpenAI позже через `Microsoft.Extensions.AI`.
+- AI: `IConversationService`; `MockConversationService` по умолчанию, `OpenAiCompatibleConversationService` через бесплатный OpenRouter (`Ai:Provider=OpenRouter`) на `Microsoft.Extensions.AI`.
 - Тесты: xUnit, bUnit, Playwright.
 - Инфраструктура: Docker Compose, GitHub Actions, бесплатные тарифы.
 
@@ -44,8 +44,11 @@ FourLingo — веб-платформа для изучения английск
 
 ## Текущее состояние
 
-- Этап 1 завершён: каркас backend (solution, EF Core + SQLite, Identity-схема, Swagger, health-check, Docker, CI) и UI-kit с витриной.
-- Этап 2 завершён (продуктовая часть): аутентификация и профиль, страницы авторизации; E2E авторизации (#21) — в процессе.
-- Этап 3 в работе: backend контента готов (контракт #29, домен и seed #30, каталог #31, попытки и проверка ответов #32), каталог UI смержен (#33/#47); плеер урока (#34), компоненты упражнений (#35), тест-кейсы (#36), E2E урока (#37) — в процессе.
-- Этап 4 спланирован: контракт прогресса и геймификации — `docs/API_PROGRESS.md` (PR #50), issues #51–#53 (backend, этап 4) назначены на TL.
-- Milestones «Этап 3» и «Этап 4» заведены; доска — GitHub Projects (Kanban).
+- Этапы 1–2 завершены: каркас (solution, EF Core + SQLite, Identity-схема, Swagger, health-check, Docker, CI), UI-kit, аутентификация и профиль; QA auth закрыт (#20, #21).
+- Этап 3 завершён: контент и уроки (#29–#36), каталог UI (#47), плеер и экран результата (#101/#105), компоненты упражнений (#115), E2E урока (#107).
+- Этап 4 завершён: XP, уровни, стрик, дневная цель, достижения и аналитика (#66, PR #69–#72, #74, #75), дашборд `/progress` (#117), виджеты в профиле (PR #76), тест-кейсы (#112), E2E профиля и прогресса (#133).
+- Этап 5 завершён: входной тест (#128), SRS и рекомендации (#84, PR #86/#87), чат `/chat` (#123, PR #88/#89), тест-кейсы (#116), E2E ИИ-чата (#131). Реальный ИИ-провайдер `Ai:Provider=OpenRouter` в Development использует общий demo-ключ из `appsettings.Development.json` с лимитом 30 запросов/сутки (PR #143).
+- Этап 6 завершён: Admin API (#90–#94), UI курсов/модулей (#121), уроков/упражнений/тем (#127), пользователей/ролей (#129), статистики (#130), тест-кейсы (#120), E2E админ-панели (#132, PR #144).
+- Открытые задачи: auth-тесты (#55), защита `tailwind.css` (#126), техдолг `LoadState<T>` (#134), главный экран `/` (#147), деплой MVP и production-секреты (#148).
+- Инварианты: `main` защищена, только PR + 1 approval + squash-merge; ветки `feature/<issue>-<name>`, `fix/...`, `docs/...`, `test/...`, `chore/...`; UTF-8 без BOM, не менять переводы строк; генерируемый `frontend/FourLingo.UI/wwwroot/tailwind.css` пересобирать перед пушем (`cd frontend && npm run build:css`); секреты не коммитить.
+- Подробно: `docs/TEAM_PLAN.md` §4–5, `docs/BACKEND_SLICES.md`.

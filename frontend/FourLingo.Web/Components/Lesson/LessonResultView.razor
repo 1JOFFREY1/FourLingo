@@ -1,0 +1,93 @@
+@namespace FourLingo.Web.Components
+
+<section class="flex flex-col gap-fl-4" aria-labelledby="lesson-result-title">
+    <h2 id="lesson-result-title" class="text-lg font-semibold">Результат урока</h2>
+
+    <div tabindex="-1" @ref="_summaryRegion">
+        <Card Eyebrow="Результат" Title="@Headline" Tone="@Tone">
+            <div class="flex flex-col gap-fl-4">
+                <div class="flex flex-wrap items-center gap-fl-2">
+                    <Badge Variant="@(_result.Passed ? BadgeVariant.Success : BadgeVariant.Warning)" HasDot="true">
+                        @(_result.Passed ? "Урок пройден" : "Урок не пройден")
+                    </Badge>
+                    <span class="text-sm text-text-muted">
+                        @RussianPlural.Format(_result.CorrectCount, "верный ответ", "верных ответа", "верных ответов")
+                        из @_result.ExerciseCount
+                    </span>
+                </div>
+
+                <div class="max-w-md">
+                    <ProgressBar Label="Оценка урока" Value="_result.Score" ShowValue="true" />
+                </div>
+
+                <p class="text-sm text-text-muted">@Hint</p>
+
+                <div class="flex flex-wrap items-center gap-fl-3">
+                    <Button OnClick="OnRetry">Пройти снова</Button>
+                    <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">К каталогу</NavLink>
+                </div>
+            </div>
+        </Card>
+    </div>
+
+    @if (Rows.Count > 0)
+    {
+        <div>
+            <h3 class="text-lg font-semibold">Разбор по упражнениям</h3>
+            <ol class="mt-fl-3 flex flex-col gap-fl-2">
+                @for (var position = 0; position < Rows.Count; position++)
+                {
+                    var row = Rows[position];
+                    <li class="flex flex-wrap items-center justify-between gap-fl-2 rounded-fl-lg border border-border bg-surface px-fl-4 py-fl-3">
+                        <span class="min-w-0 text-sm">@($"{position + 1}. {row.Title}")</span>
+                        <Badge Variant="@StatusVariant(row)">@StatusText(row)</Badge>
+                    </li>
+                }
+            </ol>
+        </div>
+    }
+</section>
+
+@code {
+    private ElementReference _summaryRegion;
+
+    [Parameter, EditorRequired] public AttemptResult Result { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<LessonResultRow> Rows { get; set; } = [];
+
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    private AttemptResult _result => Result;
+
+    private string Headline => _result.Passed
+        ? $"Отлично, оценка {_result.Score}%"
+        : $"Оценка {_result.Score}% — до порога не хватило";
+
+    private string Hint => _result.Passed
+        ? "Результат сохранён: в прогресс курса идёт лучший результат попыток."
+        : $"Порог прохождения — {LessonRules.PassingScorePercent}%. Пройдите урок ещё раз, прошлые попытки не теряются.";
+
+    private CardTone Tone => _result.Passed ? CardTone.Success : CardTone.Default;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _summaryRegion.Id is not null)
+        {
+            await _summaryRegion.FocusAsync();
+        }
+    }
+
+    private static BadgeVariant StatusVariant(LessonResultRow row) => row switch
+    {
+        { Answered: false } => BadgeVariant.Neutral,
+        { IsCorrect: true } => BadgeVariant.Success,
+        _ => BadgeVariant.Danger
+    };
+
+    private static string StatusText(LessonResultRow row) => row switch
+    {
+        { Answered: false } => "Нет ответа",
+        { IsCorrect: true } => "Верно",
+        _ => "Неверно"
+    };
+}

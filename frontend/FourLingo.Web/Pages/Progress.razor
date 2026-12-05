@@ -1,0 +1,21 @@
+@page "/progress"
+@attribute [Authorize]
+
+<PageTitle>Прогресс — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <h1>Прогресс</h1>
+        <p class="mt-fl-2 text-text-muted">
+            Опыт, уровень, серия дней, дневная цель и достижения по всем курсам.
+        </p>
+    </div>
+
+    <ProgressSummarySection ShowDailyGoalEditor="true" />
+
+    <CoursesProgressSection />
+
+    <WeakTopicsSection />
+
+    <AchievementsSection />
+</div>

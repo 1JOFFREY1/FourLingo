@@ -1,6 +1,9 @@
 using System.Text.Json;
 using FourLingo.Application.Content;
+using FourLingo.Application.Progress;
+using FourLingo.Application.Srs;
 using FourLingo.Domain.Content;
+using FourLingo.Domain.Progress;
 using FourLingo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +12,9 @@ namespace FourLingo.Infrastructure.Content;
 public sealed class ContentAttemptService(
     AppDbContext dbContext,
     TimeProvider timeProvider,
-    ContentOptions options)
+    ContentOptions options,
+    IProgressAccrualService progressAccrual,
+    ISrsService srs)
     : IContentAttemptService
 {
     public async Task<ContentResult<StartAttemptResponse>> StartAttemptAsync(
@@ -219,7 +224,10 @@ public sealed class ContentAttemptService(
         Guid attemptId,
         CancellationToken cancellationToken = default)
     {
-        var attempt = await FindOwnedAttemptAsync(userId, attemptId, cancellationToken);
+        var attempt = await FindOwnedAttemptWithContentAsync(
+            userId,
+            attemptId,
+            cancellationToken);
         if (attempt is null)
         {
             return ContentResult<CompleteAttemptResponse>.Failure(
@@ -247,6 +255,38 @@ public sealed class ContentAttemptService(
 
         var completedAt = timeProvider.GetUtcNow();
 
+        // §3.1: XP is accrued in the same transaction as the completion. The
+        // conditional UPDATE below is executed immediately, so without a
+        // transaction a failed accrual could not roll "the attempt is finished"
+        // back, leaving a completed attempt without XP.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken);
+
+        // §3.3: a repeat of an already passed lesson pays half. Resolved before
+        // the write, so XpEarned and the XP event use the same value: this one
+        // xp number is passed to the accrual service below and is not
+        // recomputed there.
+        // Known race: two parallel first attempts of the same lesson both see
+        // "no repeat" and both pay in full. The unique index only protects the
+        // same SourceId, so this is accepted on purpose.
+        var isRepeat = await dbContext.LessonAttempts
+            .AsNoTracking()
+            .AnyAsync(
+                item =>
+                    item.UserId == userId &&
+                    item.LessonId == attempt.LessonId &&
+                    item.Id != attemptId &&
+                    item.CompletedAtUtc != null &&
+                    item.Passed == true,
+                cancellationToken);
+
+        var xp = XpCalculator.Calculate(
+            exerciseCount,
+            correctCount,
+            score,
+            passed,
+            isRepeat);
+
         // The early check above is only a fast path (see SubmitAnswerAsync):
         // the conditional UPDATE below is what actually guarantees that exactly
         // one of two parallel completions wins.
@@ -260,14 +300,85 @@ public sealed class ContentAttemptService(
                     .SetProperty(item => item.CompletedAtUtc, completedAt)
                     .SetProperty(item => item.CorrectCount, correctCount)
                     .SetProperty(item => item.Score, score)
-                    .SetProperty(item => item.Passed, passed),
+                    .SetProperty(item => item.Passed, passed)
+                    .SetProperty(item => item.XpEarned, xp),
                 cancellationToken);
 
         if (updatedRows == 0)
         {
+            await transaction.RollbackAsync(cancellationToken);
+
             return ContentResult<CompleteAttemptResponse>.Failure(
                 ContentErrorCodes.AttemptAlreadyCompleted);
         }
+
+        var accrual = await progressAccrual.AccrueForCompletedAttemptAsync(
+            new ProgressAccrualRequest(
+                userId,
+                attemptId,
+                attempt.LessonId,
+                exerciseCount,
+                correctCount,
+                score,
+                passed,
+                completedAt,
+                // Null means "resolve from the profile": the streak service is
+                // the single place that reads AppUser.TimeZoneId.
+                TimeZoneId: null,
+                isRepeat,
+                xp),
+            cancellationToken);
+
+        // §3.4: XpEarned is a denormalized copy of the attempt's events. XP is
+        // computed once and passed into the accrual, so a mismatch here can only
+        // mean a unique-index collision: an event already existed for this
+        // attempt and the accrual awarded 0. Realign the copy with the stored
+        // amount instead of claiming XP that no event backs.
+        if (accrual.XpAwarded != xp)
+        {
+            var storedAmount = await dbContext.XpEvents
+                .AsNoTracking()
+                .Where(item =>
+                    item.UserId == userId &&
+                    item.Source == XpEvent.LessonAttemptSource &&
+                    item.SourceId == attemptId)
+                .Select(item => (int?)item.Amount)
+                .SingleOrDefaultAsync(cancellationToken) ?? 0;
+
+            await dbContext.LessonAttempts
+                .Where(item => item.Id == attemptId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        item => item.XpEarned,
+                        storedAmount),
+                    cancellationToken);
+        }
+
+        // §4.1: cards are created in the same transaction as XP, from the
+        // exercises that were actually answered. Unanswered exercises produce
+        // no card, so partial answers cannot farm the queue.
+        var answeredExercises = exerciseAttempts
+            .Where(item => item.IsCorrect is not null)
+            .Select(item => new SrsExerciseContent(
+                item.ExerciseId,
+                item.Exercise.Prompt,
+                item.IsCorrect == true,
+                item.Exercise.AnswerKeyJson,
+                item.Exercise.Options
+                    .Select(option => new SrsOptionContent(option.Text, option.IsCorrect))
+                    .ToList(),
+                item.Exercise.Tags
+                    .Select(tag => new SrsTagContent(tag.TopicTag.Code, tag.TopicTag.Name))
+                    .ToList()))
+            .ToList();
+
+        await srs.CreateForCompletedAttemptAsync(
+            userId,
+            answeredExercises,
+            completedAt,
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         var results = exerciseAttempts
             .Select(item => new ExerciseResultResponse(
@@ -294,6 +405,27 @@ public sealed class ContentAttemptService(
         CancellationToken cancellationToken) =>
         dbContext.LessonAttempts
             .Include(attempt => attempt.ExerciseAttempts)
+            .SingleOrDefaultAsync(
+                attempt => attempt.Id == attemptId && attempt.UserId == userId,
+                cancellationToken);
+
+    /// <summary>
+    /// Completion additionally needs the prompt, the options, the answer key and
+    /// the tags of every exercise to build SRS cards (§4.1). The answer path
+    /// keeps the lighter <see cref="FindOwnedAttemptAsync"/>.
+    /// </summary>
+    private Task<LessonAttempt?> FindOwnedAttemptWithContentAsync(
+        Guid userId,
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        dbContext.LessonAttempts
+            .Include(attempt => attempt.ExerciseAttempts)
+                .ThenInclude(exerciseAttempt => exerciseAttempt.Exercise)
+                    .ThenInclude(exercise => exercise.Options)
+            .Include(attempt => attempt.ExerciseAttempts)
+                .ThenInclude(exerciseAttempt => exerciseAttempt.Exercise)
+                    .ThenInclude(exercise => exercise.Tags)
+                        .ThenInclude(tag => tag.TopicTag)
             .SingleOrDefaultAsync(
                 attempt => attempt.Id == attemptId && attempt.UserId == userId,
                 cancellationToken);

@@ -1,0 +1,52 @@
+@using FourLingo.UI.Models
+
+<div class="space-y-6" role="group" aria-label="Упражнение на аудирование">
+    <div class="space-y-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Аудирование</span>
+        <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
+    </div>
+
+    <!-- Аудио пока не подключено: плеер появится позже, поэтому вместо кнопки — пояснение. -->
+    <div class="p-6 bg-brand-50 border-2 border-brand-100 rounded-fl-xl flex items-center space-x-4">
+        <span class="w-14 h-14 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0"
+              aria-hidden="true">
+            <span class="text-xl">♪</span>
+        </span>
+        <div class="flex-1">
+            <div class="text-sm font-semibold text-brand-700">Аудио появится позже</div>
+            <div class="text-xs text-brand-600">Пока тренируемся по тексту: введите то, что должно звучать.</div>
+        </div>
+    </div>
+
+    <div>
+        <TextField Label="Что вы услышали?"
+                   Placeholder="Введите услышанное предложение..."
+                   @bind-Value="UserAnswer"
+                   IsDisabled="@(Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked)" />
+    </div>
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                IsDisabled="@(string.IsNullOrWhiteSpace(UserAnswer) || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
+            Ответить
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
+
+    private string UserAnswer = string.Empty;
+
+    private async Task Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(UserAnswer) && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(UserAnswer.Trim());
+        }
+    }
+}

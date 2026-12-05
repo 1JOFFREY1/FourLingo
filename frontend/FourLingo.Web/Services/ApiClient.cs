@@ -2,13 +2,17 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FourLingo.Web.Services.Auth;
 
 namespace FourLingo.Web.Services;
 
 public class ApiClient : IApiClient, IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
+    };
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
     private readonly HttpClient _http;
@@ -60,6 +64,13 @@ public class ApiClient : IApiClient, IDisposable
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public async Task<TResponse?> PostAsync<TResponse>(string url, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
     public async Task<TResponse?> PatchJsonAsync<TRequest, TResponse>(
         string url,
         TRequest body,
@@ -70,6 +81,24 @@ public class ApiClient : IApiClient, IDisposable
             cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
+    public async Task<TResponse?> PutJsonAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            () => CreateJsonRequest(HttpMethod.Put, url, body),
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
+    public async Task DeleteAsync(string url, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Delete, url), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     private async Task<HttpResponseMessage> SendAsync(

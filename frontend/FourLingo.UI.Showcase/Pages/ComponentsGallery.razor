@@ -1,3 +1,6 @@
+@using FourLingo.UI.Models
+@using FourLingo.UI.Components.Exercises
+
 <header class="gallery__hero">
     <Badge Variant="BadgeVariant.Brand" HasDot="true">Этап 1 · UI-kit</Badge>
     <h1>Компоненты FourLingo</h1>
@@ -136,6 +139,32 @@
     </div>
 </section>
 
+<section class="gallery__section" aria-labelledby="exercises-heading">
+    <h2 id="exercises-heading">Упражнения</h2>
+    <div class="gallery__examples">
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Выбор варианта</span>
+            <ChoiceExercise Exercise="_choiceExercise" />
+        </div>
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Перевод</span>
+            <TranslationExercise Exercise="_translationExercise" />
+        </div>
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Сопоставление</span>
+            <MatchingExercise Exercise="_matchingExercise" />
+        </div>
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Пропуск в предложении</span>
+            <FillBlankExercise Exercise="_fillBlankExercise" />
+        </div>
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Аудирование</span>
+            <AudioStubExercise Exercise="_audioStubExercise" />
+        </div>
+    </div>
+</section>
+
 <section class="gallery__section" aria-labelledby="dialog-heading">
     <h2 id="dialog-heading">Диалог</h2>
     <div class="gallery__examples">
@@ -165,6 +194,60 @@
     private bool _isSaving;
     private bool _isDialogOpen;
     private bool _isToastVisible;
+
+    private readonly ExerciseDto _choiceExercise = new()
+    {
+        Id = Guid.NewGuid(),
+        Type = ExerciseType.Choice,
+        Prompt = "Выберите перевод слова «apple»",
+        Options =
+        {
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "яблоко" },
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "апельсин" },
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "банан" }
+        }
+    };
+
+    private readonly ExerciseDto _translationExercise = new()
+    {
+        Id = Guid.NewGuid(),
+        Type = ExerciseType.Translation,
+        Prompt = "Кошка спит на диване."
+    };
+
+    private readonly ExerciseDto _matchingExercise = new()
+    {
+        Id = Guid.NewGuid(),
+        Type = ExerciseType.Matching,
+        Prompt = "Соедините слова с переводом",
+        Pairs =
+        {
+            new MatchingPair { Left = "hello", Right = "привет" },
+            new MatchingPair { Left = "book", Right = "книга" },
+            new MatchingPair { Left = "water", Right = "вода" }
+        }
+    };
+
+    private readonly ExerciseDto _fillBlankExercise = new()
+    {
+        Id = Guid.NewGuid(),
+        Type = ExerciseType.FillBlank,
+        Prompt = "I ___ to school every day.",
+        Options =
+        {
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "go" },
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "goes" },
+            new ExerciseOptionDto { Id = Guid.NewGuid(), Text = "going" }
+        }
+    };
+
+    private readonly ExerciseDto _audioStubExercise = new()
+    {
+        Id = Guid.NewGuid(),
+        Type = ExerciseType.AudioStub,
+        Prompt = "Прослушайте и запишите предложение",
+        AudioUrl = "https://example.com/audio/lesson-1.mp3"
+    };
 
     private async Task SaveAsync()
     {

@@ -1,0 +1,21 @@
+# Analyzer severity for test projects.
+#
+# CA1707 (underscores in member names): xUnit tests are named
+# `Method_Scenario` on purpose — the underscore separates the subject from the
+# case, which is the readable convention for a test list. Renaming would touch
+# every frontend test file for no behavioural gain.
+#
+# CA1861 (constant array argument): the arrays passed to Assert.Equal are
+# one-shot test data; the allocation the rule protects against does not matter
+# in a test run.
+#
+# Both rules stay enabled for product code, where they are meaningful.
+
+[backend/tests/**/*.cs]
+dotnet_diagnostic.CA1861.severity = none
+
+[frontend/FourLingo.Web.Tests/**]
+dotnet_diagnostic.CA1707.severity = none
+
+[frontend/FourLingo.UI.Tests/**]
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,62 @@
+@using FourLingo.UI.Models
+
+<fieldset class="space-y-6 min-w-0">
+    <legend class="text-lg font-medium text-text">@Exercise.Prompt</legend>
+
+    <div class="grid grid-cols-1 gap-3">
+        @foreach (var opt in Exercise.Options)
+        {
+            var isSelected = SelectedOptionId == opt.Id;
+            var isDisabled = Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked;
+            <label class="@OptionClass(isSelected, isDisabled)">
+                <input type="radio"
+                       class="sr-only"
+                       name="@_radioGroupName"
+                       value="@opt.Id"
+                       checked="@isSelected"
+                       disabled="@isDisabled"
+                       @onchange="() => SelectOption(opt.Id)" />
+                <span>@opt.Text</span>
+            </label>
+        }
+    </div>
+
+    <div class="flex justify-end">
+        <Button Variant="ButtonVariant.Primary"
+                IsDisabled="@(SelectedOptionId == null || Status != ExerciseStatus.Idle)"
+                IsLoading="@(Status == ExerciseStatus.Submitting)"
+                OnClick="Submit">
+            Ответить
+        </Button>
+    </div>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public ExerciseDto Exercise { get; set; } = default!;
+    [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
+    [Parameter] public EventCallback<Guid> OnSubmitAnswer { get; set; }
+
+    private readonly string _radioGroupName = $"choice-{Guid.NewGuid():N}";
+    private Guid? SelectedOptionId;
+
+    private void SelectOption(Guid optionId)
+    {
+        if (Status == ExerciseStatus.Submitting || Status == ExerciseStatus.Checked) return;
+        SelectedOptionId = optionId;
+    }
+
+    private async Task Submit()
+    {
+        if (SelectedOptionId.HasValue && Status == ExerciseStatus.Idle)
+        {
+            await OnSubmitAnswer.InvokeAsync(SelectedOptionId.Value);
+        }
+    }
+
+    private string OptionClass(bool isSelected, bool isDisabled) =>
+        "flex items-center w-full p-4 rounded-fl-lg border-2 transition-all font-medium focus-within:ring-4 focus-within:ring-brand-200 " +
+        (isSelected
+            ? "border-brand-600 bg-brand-50 text-brand-700 shadow-fl-sm"
+            : "border-border bg-surface text-text hover:border-border-strong") +
+        (isDisabled ? " opacity-60 cursor-not-allowed" : " cursor-pointer");
+}

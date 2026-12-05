@@ -1,0 +1,913 @@
+@page "/admin/courses/{CourseId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>@(_course?.Title ?? "Курс") — админка — FourLingo</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="/admin/courses" class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← Все курсы
+        </NavLink>
+    </div>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted">
+                <Spinner Size="ControlSize.Small" Label="Загружаем курс…" />
+                <span>Загружаем курс…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error when _isCourseMissing:
+            <EmptyState Title="Курс не найден"
+                        Description="Возможно, его удалили. Вернитесь к списку курсов и выберите другой.">
+                <NavLink href="/admin/courses" class="font-semibold text-brand-600 hover:text-brand-700">
+                    К списку курсов
+                </NavLink>
+            </EmptyState>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить курс" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _course is not null:
+            <div class="flex flex-wrap items-start justify-between gap-fl-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-fl-2">
+                        <Badge Variant="BadgeVariant.Brand">@CefrLevel.Code(_course.Level)</Badge>
+                        @if (_course.IsPublished)
+                        {
+                            <Badge Variant="BadgeVariant.Success" HasDot="true">Опубликован</Badge>
+                        }
+                        else
+                        {
+                            <Badge Variant="BadgeVariant.Warning" HasDot="true">Черновик</Badge>
+                        }
+                    </div>
+                    <h1 class="mt-fl-2">@_course.Title</h1>
+                    <p class="mt-fl-2 text-text-muted">
+                        @(string.IsNullOrWhiteSpace(_course.Description) ? "Без описания" : _course.Description)
+                    </p>
+                    <p class="mt-fl-1 text-sm text-text-muted">
+                        @RussianPlural.Format(_course.ModuleCount, "модуль", "модуля", "модулей") ·
+                        @RussianPlural.Format(_course.LessonCount, "урок", "урока", "уроков")
+                    </p>
+                </div>
+
+                <div class="flex flex-col items-start gap-fl-2">
+                    <Button OnClick="OpenCreateModule" IsDisabled="_isBusy">Новый модуль</Button>
+                    @if (_course.IsPublished)
+                    {
+                        <NavLink href="@($"/courses/{_course.Id}")"
+                                 class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                            Открыть в каталоге
+                        </NavLink>
+                    }
+                </div>
+            </div>
+
+            @if (_tagsUnavailable)
+            {
+                <Alert Variant="AlertVariant.Warning"
+                       Title="Темы не загрузились"
+                       Message="Упражнения можно редактировать, но выбрать темы сейчас нельзя. Перезагрузите страницу, чтобы повторить загрузку." />
+            }
+
+            @if (_course.Modules.Count == 0)
+            {
+                <EmptyState Title="В курсе ещё нет модулей"
+                            Description="Добавьте первый модуль — внутри появятся уроки и упражнения." />
+            }
+            else
+            {
+                <ol class="flex flex-col gap-fl-4">
+                    @foreach (var module in _course.Modules)
+                    {
+                        <li>
+                            <Card Eyebrow="@($"Модуль {module.Order}")" Title="@module.Title">
+                                <ChildContent>
+                                    <p class="text-sm text-text-muted">
+                                        @(string.IsNullOrWhiteSpace(module.Description) ? "Без описания" : module.Description)
+                                    </p>
+                                    <p class="mt-fl-1 text-sm text-text-muted">
+                                        @RussianPlural.Format(module.LessonCount, "урок", "урока", "уроков")
+                                    </p>
+
+                                    @if (module.Lessons.Count == 0)
+                                    {
+                                        <p class="mt-fl-3 text-sm text-text-muted">
+                                            В модуле ещё нет уроков. Добавьте первый — внутри появятся упражнения.
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <ol class="mt-fl-3 flex flex-col gap-fl-3">
+                                            @foreach (var lesson in module.Lessons.OrderBy(lesson => lesson.Order))
+                                            {
+                                                <li class="rounded-fl-md border border-border p-fl-3">
+                                                    <div class="flex flex-wrap items-start justify-between gap-fl-2">
+                                                        <div class="min-w-0">
+                                                            <div class="flex flex-wrap items-center gap-fl-2">
+                                                                <Badge Variant="BadgeVariant.Brand">Урок @lesson.Order</Badge>
+                                                                <span class="break-words font-semibold">@lesson.Title</span>
+                                                                @if (string.IsNullOrWhiteSpace(lesson.Theory))
+                                                                {
+                                                                    <Badge Variant="BadgeVariant.Neutral">Без теории</Badge>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <Badge Variant="BadgeVariant.Success">Есть теория</Badge>
+                                                                }
+                                                            </div>
+                                                            <p class="mt-fl-1 text-sm text-text-muted">
+                                                                @RussianPlural.Format(lesson.ExerciseCount, "упражнение", "упражнения", "упражнений")
+                                                            </p>
+                                                        </div>
+
+                                                        <div class="flex flex-wrap items-center gap-fl-2">
+                                                            <Button Variant="ButtonVariant.Secondary"
+                                                                    Size="ControlSize.Small"
+                                                                    OnClick="() => OpenEditLesson(module, lesson)"
+                                                                    IsDisabled="_isBusy">
+                                                                Изменить урок
+                                                            </Button>
+                                                            <Button Variant="ButtonVariant.Secondary"
+                                                                    Size="ControlSize.Small"
+                                                                    OnClick="() => ToggleExercises(lesson.Id)"
+                                                                    IsDisabled="_isBusy">
+                                                                @(_expandedLessons.Contains(lesson.Id)
+                                                                    ? "Свернуть упражнения"
+                                                                    : $"Упражнения ({lesson.ExerciseCount})")
+                                                            </Button>
+                                                            <Button Variant="ButtonVariant.Danger"
+                                                                    Size="ControlSize.Small"
+                                                                    OnClick="() => OpenDeleteLesson(module, lesson)"
+                                                                    IsDisabled="_isBusy">
+                                                                Удалить урок
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+
+                                                    @if (_expandedLessons.Contains(lesson.Id))
+                                                    {
+                                                        <div class="mt-fl-3 border-t border-border pt-fl-3">
+                                                            <div class="flex flex-wrap items-center justify-between gap-fl-2">
+                                                                <h4 class="text-sm font-semibold">Упражнения</h4>
+                                                                <Button Variant="ButtonVariant.Secondary"
+                                                                        Size="ControlSize.Small"
+                                                                        OnClick="() => OpenCreateExercise(module, lesson)"
+                                                                        IsDisabled="_isBusy">
+                                                                    Новое упражнение
+                                                                </Button>
+                                                            </div>
+
+                                                            @if (lesson.Exercises.Count == 0)
+                                                            {
+                                                                <p class="mt-fl-2 text-sm text-text-muted">
+                                                                    В уроке ещё нет упражнений.
+                                                                </p>
+                                                            }
+                                                            else
+                                                            {
+                                                                <ol class="mt-fl-2 flex flex-col gap-fl-2">
+                                                                    @foreach (var exercise in lesson.Exercises.OrderBy(exercise => exercise.Order))
+                                                                    {
+                                                                        <li class="flex flex-wrap items-start justify-between gap-fl-2 rounded-fl-sm bg-canvas p-fl-2">
+                                                                            <div class="min-w-0">
+                                                                                <div class="flex flex-wrap items-center gap-fl-2">
+                                                                                    <Badge Variant="BadgeVariant.Brand">№ @exercise.Order</Badge>
+                                                                                    <span class="text-sm font-semibold">@ExerciseTypeLabel(exercise.Type)</span>
+                                                                                    @if (exercise.TagCodes.Count == 0)
+                                                                                    {
+                                                                                        <Badge Variant="BadgeVariant.Warning">Без темы</Badge>
+                                                                                    }
+                                                                                </div>
+                                                                                <p class="mt-fl-1 break-words text-sm">@exercise.Prompt</p>
+                                                                                @if (exercise.TagCodes.Count > 0)
+                                                                                {
+                                                                                    <p class="mt-fl-1 text-xs text-text-muted">
+                                                                                        Темы: @string.Join(", ", exercise.TagCodes)
+                                                                                    </p>
+                                                                                }
+                                                                            </div>
+
+                                                                            <div class="flex flex-wrap items-center gap-fl-2">
+                                                                                <Button Variant="ButtonVariant.Secondary"
+                                                                                        Size="ControlSize.Small"
+                                                                                        OnClick="() => OpenEditExercise(module, lesson, exercise)"
+                                                                                        IsDisabled="_isBusy">
+                                                                                    Изменить упражнение
+                                                                                </Button>
+                                                                                <Button Variant="ButtonVariant.Danger"
+                                                                                        Size="ControlSize.Small"
+                                                                                        OnClick="() => OpenDeleteExercise(module, lesson, exercise)"
+                                                                                        IsDisabled="_isBusy">
+                                                                                    Удалить упражнение
+                                                                                </Button>
+                                                                            </div>
+                                                                        </li>
+                                                                    }
+                                                                </ol>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </li>
+                                            }
+                                        </ol>
+                                    }
+                                </ChildContent>
+                                <Footer>
+                                    <div class="flex flex-wrap items-center gap-fl-3">
+                                        <Button Variant="ButtonVariant.Secondary"
+                                                Size="ControlSize.Small"
+                                                OnClick="() => OpenCreateLesson(module)"
+                                                IsDisabled="_isBusy">
+                                            Новый урок
+                                        </Button>
+                                        <Button Variant="ButtonVariant.Secondary"
+                                                Size="ControlSize.Small"
+                                                OnClick="() => OpenEditModule(module)"
+                                                IsDisabled="_isBusy">
+                                            Настроить
+                                        </Button>
+                                        <Button Variant="ButtonVariant.Danger"
+                                                Size="ControlSize.Small"
+                                                OnClick="() => OpenDeleteModule(module)"
+                                                IsDisabled="_isBusy">
+                                            Удалить
+                                        </Button>
+                                    </div>
+                                </Footer>
+                            </Card>
+                        </li>
+                    }
+                </ol>
+            }
+            break;
+    }
+</div>
+
+@* Содержимое рендерим только для открытого диалога: иначе невидимая форма сохраняет ввод
+   из прошлого открытия. *@
+<Dialog IsOpen="@(_mode == AdminDialogMode.CreateModule)"
+        Title="Новый модуль"
+        Description="Модуль сразу появится в курсе. Публикация курса не меняется."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.CreateModule)
+        {
+            <ModuleForm InitialOrder="NextModuleOrder"
+                        SubmitText="Создать модуль"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="CreateModuleAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось создать модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.EditModule)"
+        Title="Настройки модуля"
+        Description="Порядок уникален внутри курса."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.EditModule && _selectedModule is not null)
+        {
+            <ModuleForm InitialTitle="@_selectedModule.Title"
+                        InitialDescription="@_selectedModule.Description"
+                        InitialOrder="@_selectedModule.Order"
+                        SubmitText="Сохранить"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="UpdateModuleAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.DeleteModule)"
+        Title="Удалить модуль?"
+        Description="@($"{_selectedModule?.Title} будет удалён вместе с уроками и упражнениями")"
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.DeleteModule)
+        {
+            <p class="text-sm text-text-muted">
+                Если по урокам модуля уже были попытки, сервер удаление не примет. В этом случае
+                оставьте модуль в курсе или снимите весь курс с публикации.
+            </p>
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось удалить модуль" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (_mode == AdminDialogMode.DeleteModule)
+        {
+            <Button Variant="ButtonVariant.Secondary" OnClick="CloseDialog" IsDisabled="_isBusy">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger" OnClick="DeleteModuleAsync" IsLoading="_isBusy">Удалить модуль</Button>
+        }
+    </Footer>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.CreateLesson)"
+        Title="Новый урок"
+        Description="Урок появится в выбранном модуле. Порядок уникален внутри модуля."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.CreateLesson)
+        {
+            <LessonForm InitialOrder="NextLessonOrder"
+                        SubmitText="Создать урок"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="CreateLessonAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось создать урок" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.EditLesson)"
+        Title="Настройки урока"
+        Description="Порядок уникален внутри модуля. Урок нельзя перенести в другой модуль."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.EditLesson && _selectedLesson is not null)
+        {
+            <LessonForm InitialTitle="@_selectedLesson.Title"
+                        InitialOrder="@_selectedLesson.Order"
+                        InitialTheory="@_selectedLesson.Theory"
+                        SubmitText="Сохранить"
+                        IsBusy="_isBusy"
+                        ServerErrors="_serverErrors"
+                        OnSubmitted="UpdateLessonAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить урок" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.DeleteLesson)"
+        Title="Удалить урок?"
+        Description="@($"{_selectedLesson?.Title} будет удалён вместе с упражнениями")"
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.DeleteLesson)
+        {
+            <p class="text-sm text-text-muted">
+                Если по уроку уже были попытки прохождения, сервер удаление не примет, чтобы не потерять историю.
+            </p>
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось удалить урок" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (_mode == AdminDialogMode.DeleteLesson)
+        {
+            <Button Variant="ButtonVariant.Secondary" OnClick="CloseDialog" IsDisabled="_isBusy">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger" OnClick="DeleteLessonAsync" IsLoading="_isBusy">Удалить урок</Button>
+        }
+    </Footer>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.CreateExercise)"
+        Title="Новое упражнение"
+        Description="Упражнение появится в выбранном уроке. Порядок уникален внутри урока."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.CreateExercise)
+        {
+            <ExerciseForm InitialOrder="NextExerciseOrder"
+                          Tags="_tags"
+                          TagsUnavailable="_tagsUnavailable"
+                          SubmitText="Создать упражнение"
+                          IsBusy="_isBusy"
+                          ServerErrors="_serverErrors"
+                          OnSubmitted="CreateExerciseAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось создать упражнение" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.EditExercise)"
+        Title="Настройки упражнения"
+        Description="Сохранение полностью заменяет варианты ответа и темы."
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.EditExercise && _selectedExercise is not null)
+        {
+            <ExerciseForm Initial="_selectedExercise"
+                          Tags="_tags"
+                          TagsUnavailable="_tagsUnavailable"
+                          SubmitText="Сохранить"
+                          IsBusy="_isBusy"
+                          ServerErrors="_serverErrors"
+                          OnSubmitted="UpdateExerciseAsync" />
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось сохранить упражнение" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+</Dialog>
+
+<Dialog IsOpen="@(_mode == AdminDialogMode.DeleteExercise)"
+        Title="Удалить упражнение?"
+        Description="@($"Упражнение № {_selectedExercise?.Order} будет удалено")"
+        OnClose="TryCloseDialog">
+    <ChildContent>
+        @if (_mode == AdminDialogMode.DeleteExercise)
+        {
+            <p class="text-sm text-text-muted">
+                Если на упражнение уже отвечали, сервер удаление не примет. SRS-карточки учеников
+                при этом не удаляются: они хранят снимок задания и продолжают работать.
+            </p>
+            @if (_dialogError is not null)
+            {
+                <div class="mt-fl-3">
+                    <Alert Variant="AlertVariant.Danger" Title="Не удалось удалить упражнение" Message="@_dialogError" />
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (_mode == AdminDialogMode.DeleteExercise)
+        {
+            <Button Variant="ButtonVariant.Secondary" OnClick="CloseDialog" IsDisabled="_isBusy">Отмена</Button>
+            <Button Variant="ButtonVariant.Danger" OnClick="DeleteExerciseAsync" IsLoading="_isBusy">Удалить упражнение</Button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    private enum AdminDialogMode
+    {
+        None,
+        CreateModule,
+        EditModule,
+        DeleteModule,
+        CreateLesson,
+        EditLesson,
+        DeleteLesson,
+        CreateExercise,
+        EditExercise,
+        DeleteExercise
+    }
+
+    [Parameter] public Guid CourseId { get; set; }
+
+    private CourseAdminDetail? _course;
+    private LoadStatus _status = LoadStatus.Loading;
+    private AdminDialogMode _mode = AdminDialogMode.None;
+    private ModuleAdminDetail? _selectedModule;
+    private LessonAdminDetail? _selectedLesson;
+    private ExerciseAdmin? _selectedExercise;
+    private readonly HashSet<Guid> _expandedLessons = [];
+    private IReadOnlyList<TopicTagAdmin> _tags = [];
+    private bool _tagsUnavailable;
+    private string? _error;
+    private string? _dialogError;
+    private IReadOnlyDictionary<string, string[]>? _serverErrors;
+    private bool _isBusy;
+    private bool _isCourseMissing;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private int NextModuleOrder =>
+        _course is null || _course.Modules.Count == 0
+            ? 1
+            : _course.Modules.Max(module => module.Order) + 1;
+
+    private int NextLessonOrder =>
+        _selectedModule is null || _selectedModule.Lessons.Count == 0
+            ? 1
+            : _selectedModule.Lessons.Max(lesson => lesson.Order) + 1;
+
+    private int NextExerciseOrder =>
+        _selectedLesson is null || _selectedLesson.Exercises.Count == 0
+            ? 1
+            : _selectedLesson.Exercises.Max(exercise => exercise.Order) + 1;
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+        _isCourseMissing = false;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var course = await Api.GetJsonAsync<CourseAdminDetail>(
+                $"api/v1/admin/courses/{CourseId}",
+                cts.Token);
+
+            if (course is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _course = course;
+            await LoadTagsAsync();
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex) when (ex.Code == "course_not_found")
+        {
+            _isCourseMissing = true;
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+    /// <summary>
+    /// Темы — отдельный блок: если список не загрузился, курс и упражнения остаются доступны,
+    /// а форма предупреждает, что без темы упражнение не попадёт в SRS.
+    /// </summary>
+    private async Task LoadTagsAsync()
+    {
+        _tagsUnavailable = false;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            _tags = await Api.GetJsonAsync<List<TopicTagAdmin>>("api/v1/admin/tags", cts.Token) ?? [];
+        }
+        catch (Exception ex) when (ex is ApiException or OperationCanceledException or HttpRequestException)
+        {
+            _tags = [];
+            _tagsUnavailable = true;
+        }
+    }
+
+    private void OpenCreateModule()
+    {
+        _selectedModule = null;
+        OpenDialog(AdminDialogMode.CreateModule);
+    }
+
+    private void OpenEditModule(ModuleAdminDetail module)
+    {
+        _selectedModule = module;
+        OpenDialog(AdminDialogMode.EditModule);
+    }
+
+    private void OpenDeleteModule(ModuleAdminDetail module)
+    {
+        _selectedModule = module;
+        OpenDialog(AdminDialogMode.DeleteModule);
+    }
+
+    private void OpenCreateLesson(ModuleAdminDetail module)
+    {
+        _selectedModule = module;
+        _selectedLesson = null;
+        OpenDialog(AdminDialogMode.CreateLesson);
+    }
+
+    private void OpenEditLesson(ModuleAdminDetail module, LessonAdminDetail lesson)
+    {
+        _selectedModule = module;
+        _selectedLesson = lesson;
+        OpenDialog(AdminDialogMode.EditLesson);
+    }
+
+    private void OpenDeleteLesson(ModuleAdminDetail module, LessonAdminDetail lesson)
+    {
+        _selectedModule = module;
+        _selectedLesson = lesson;
+        OpenDialog(AdminDialogMode.DeleteLesson);
+    }
+
+    private void OpenCreateExercise(ModuleAdminDetail module, LessonAdminDetail lesson)
+    {
+        _selectedModule = module;
+        _selectedLesson = lesson;
+        _selectedExercise = null;
+        OpenDialog(AdminDialogMode.CreateExercise);
+    }
+
+    private void OpenEditExercise(ModuleAdminDetail module, LessonAdminDetail lesson, ExerciseAdmin exercise)
+    {
+        _selectedModule = module;
+        _selectedLesson = lesson;
+        _selectedExercise = exercise;
+        OpenDialog(AdminDialogMode.EditExercise);
+    }
+
+    private void OpenDeleteExercise(ModuleAdminDetail module, LessonAdminDetail lesson, ExerciseAdmin exercise)
+    {
+        _selectedModule = module;
+        _selectedLesson = lesson;
+        _selectedExercise = exercise;
+        OpenDialog(AdminDialogMode.DeleteExercise);
+    }
+
+    private void ToggleExercises(Guid lessonId)
+    {
+        if (!_expandedLessons.Add(lessonId))
+        {
+            _expandedLessons.Remove(lessonId);
+        }
+    }
+
+    private void OpenDialog(AdminDialogMode mode)
+    {
+        _mode = mode;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    /// <summary>Фон и Escape не закрывают диалог во время запроса: ответ мог бы прийти в уже закрытую форму.</summary>
+    private void TryCloseDialog()
+    {
+        if (!_isBusy)
+        {
+            CloseDialog();
+        }
+    }
+
+    private void CloseDialog()
+    {
+        _mode = AdminDialogMode.None;
+        _selectedModule = null;
+        _selectedLesson = null;
+        _selectedExercise = null;
+        _dialogError = null;
+        _serverErrors = null;
+    }
+
+    private Task CreateModuleAsync(ModuleAdminRequest request) =>
+        SendFormAsync(
+            async cancellationToken =>
+                await Api.PostJsonAsync<ModuleAdminRequest, ModuleAdminSummary>(
+                    $"api/v1/admin/courses/{CourseId}/modules",
+                    request,
+                    cancellationToken) is not null,
+            nameof(ModuleAdminRequest.Order));
+
+    private Task UpdateModuleAsync(ModuleAdminRequest request)
+    {
+        if (_selectedModule is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendFormAsync(
+            async cancellationToken =>
+                await Api.PutJsonAsync<ModuleAdminRequest, ModuleAdminSummary>(
+                    $"api/v1/admin/modules/{_selectedModule.Id}",
+                    request,
+                    cancellationToken) is not null,
+            nameof(ModuleAdminRequest.Order));
+    }
+
+    private Task CreateLessonAsync(LessonAdminRequest request)
+    {
+        if (_selectedModule is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendFormAsync(
+            async cancellationToken =>
+                await Api.PostJsonAsync<LessonAdminRequest, LessonAdminSummary>(
+                    $"api/v1/admin/modules/{_selectedModule.Id}/lessons",
+                    request,
+                    cancellationToken) is not null,
+            nameof(LessonAdminRequest.Order));
+    }
+
+    private Task UpdateLessonAsync(LessonAdminRequest request)
+    {
+        if (_selectedLesson is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendFormAsync(
+            async cancellationToken =>
+                await Api.PutJsonAsync<LessonAdminRequest, LessonAdminSummary>(
+                    $"api/v1/admin/lessons/{_selectedLesson.Id}",
+                    request,
+                    cancellationToken) is not null,
+            nameof(LessonAdminRequest.Order));
+    }
+
+    private Task CreateExerciseAsync(ExerciseAdminRequest request)
+    {
+        if (_selectedLesson is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendFormAsync(
+            async cancellationToken =>
+                await Api.PostJsonAsync<ExerciseAdminRequest, ExerciseAdmin>(
+                    $"api/v1/admin/lessons/{_selectedLesson.Id}/exercises",
+                    request,
+                    cancellationToken) is not null,
+            nameof(ExerciseAdminRequest.Order));
+    }
+
+    private Task UpdateExerciseAsync(ExerciseAdminRequest request)
+    {
+        if (_selectedExercise is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendFormAsync(
+            async cancellationToken =>
+                await Api.PutJsonAsync<ExerciseAdminRequest, ExerciseAdmin>(
+                    $"api/v1/admin/exercises/{_selectedExercise.Id}",
+                    request,
+                    cancellationToken) is not null,
+            nameof(ExerciseAdminRequest.Order));
+    }
+
+    private async Task SendFormAsync(Func<CancellationToken, Task<bool>> request, string orderField)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _dialogError = null;
+        _serverErrors = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (!await request(cts.Token))
+            {
+                _dialogError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "validation_error")
+        {
+            _serverErrors = ex.Errors;
+        }
+        catch (ApiException ex) when (ex.Code == "order_conflict")
+        {
+            // Конфликт порядка — ошибка поля, а не всего запроса: оставляем диалог открытым.
+            _serverErrors = new Dictionary<string, string[]>
+            {
+                [orderField] = ["Такой порядок уже занят. Выберите свободный номер."]
+            };
+        }
+        catch (ApiException ex) when (ex.Code == "topic_tag_not_found")
+        {
+            _serverErrors = new Dictionary<string, string[]>
+            {
+                [nameof(ExerciseAdminRequest.TagCodes)] =
+                    ["Такой темы больше нет. Перезагрузите страницу и выберите другую."]
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private Task DeleteModuleAsync() =>
+        _selectedModule is null
+            ? Task.CompletedTask
+            : DeleteAsync(
+                $"api/v1/admin/modules/{_selectedModule.Id}",
+                "По урокам модуля уже есть попытки прохождения. Снимите курс с публикации или оставьте модуль.");
+
+    private Task DeleteLessonAsync() =>
+        _selectedLesson is null
+            ? Task.CompletedTask
+            : DeleteAsync(
+                $"api/v1/admin/lessons/{_selectedLesson.Id}",
+                "По уроку уже есть попытки прохождения. Удаление заблокировано, чтобы не потерять историю учеников.");
+
+    private Task DeleteExerciseAsync() =>
+        _selectedExercise is null
+            ? Task.CompletedTask
+            : DeleteAsync(
+                $"api/v1/admin/exercises/{_selectedExercise.Id}",
+                "На упражнение уже есть ответы учеников. Удаление заблокировано, чтобы не потерять историю.");
+
+    private async Task DeleteAsync(string url, string contentInUseMessage)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _dialogError = null;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Api.DeleteAsync(url, cts.Token);
+
+            CloseDialog();
+            await LoadAsync();
+        }
+        catch (ApiException ex) when (ex.Code == "content_in_use")
+        {
+            _dialogError = contentInUseMessage;
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+        }
+        catch (ApiException ex)
+        {
+            _dialogError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private static string ExerciseTypeLabel(string type) => type switch
+    {
+        "choice" => "Выбор варианта",
+        "translation" => "Перевод",
+        "matching" => "Сопоставление",
+        "fill_blank" => "Заполнить пропуск",
+        "audio_stub" => "Аудио (заглушка)",
+        _ => type
+    };
+}

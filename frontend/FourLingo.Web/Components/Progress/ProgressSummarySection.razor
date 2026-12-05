@@ -1,0 +1,98 @@
+@namespace FourLingo.Web.Components
+@inject IApiClient Api
+
+<section class="flex flex-col gap-fl-4" aria-label="Прогресс">
+    <h2 class="text-lg font-semibold">Ваш прогресс</h2>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" />
+                <span>Загружаем прогресс…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить прогресс" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when !HasActivity:
+            <EmptyState Title="Прогресс пока пуст"
+                        Description="Пройдите первый урок — здесь появятся XP, уровень, серия и дневная цель.">
+                <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">Открыть каталог</NavLink>
+            </EmptyState>
+            @if (ShowDailyGoalEditor)
+            {
+                <Card Eyebrow="Настройки" Title="Дневная цель">
+                    <DailyGoalEditor TargetXp="_summary!.DailyGoal.TargetXp" />
+                </Card>
+            }
+            break;
+
+        case LoadStatus.Success:
+            <ProgressWidgets Summary="_summary!" />
+            @if (ShowDailyGoalEditor)
+            {
+                <Card Eyebrow="Настройки" Title="Дневная цель">
+                    <DailyGoalEditor TargetXp="_summary!.DailyGoal.TargetXp" />
+                </Card>
+            }
+            break;
+    }
+</section>
+
+@code {
+    /// <summary>Показывать редактор дневной цели: профиль да, главная нет.</summary>
+    [Parameter] public bool ShowDailyGoalEditor { get; set; }
+
+    private ProgressSummary? _summary;
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    private bool HasActivity =>
+        _summary is { } summary && (summary.TotalXp > 0 || summary.LessonsCompletedCount > 0);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var summary = await Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary", cts.Token);
+            if (summary is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _summary = summary;
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+
+}

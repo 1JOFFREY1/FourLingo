@@ -1,0 +1,575 @@
+@page "/lessons/{LessonId:guid}"
+@attribute [Authorize]
+@inject IApiClient Api
+
+@using FourLingo.UI.Components.Exercises
+@using FourLingo.UI.Models
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-fl-6">
+    <div>
+        <NavLink href="@CourseHref" class="text-sm font-semibold text-brand-600 hover:text-brand-700">
+            ← К курсу
+        </NavLink>
+    </div>
+
+    @if (_lesson is { } header && _stage is not LessonStage.Loading and not LessonStage.Failed)
+    {
+        <div class="flex flex-col gap-fl-3">
+            <div class="flex flex-wrap items-center gap-fl-3">
+                <Badge Variant="BadgeVariant.Brand">Урок @header.Order</Badge>
+                <h1 class="m-0">@header.Title</h1>
+            </div>
+            @if (_stage is LessonStage.Theory or LessonStage.Playing)
+            {
+                <p class="text-sm text-text-muted">
+                    @RussianPlural.Format(_exercises.Count, "упражнение", "упражнения", "упражнений") · порог прохождения — @LessonRules.PassingScorePercent%
+                </p>
+            }
+        </div>
+    }
+
+    @switch (_stage)
+    {
+        case LessonStage.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" Label="Загружаем урок…" />
+                <span>Загружаем урок…</span>
+            </div>
+            break;
+
+        case LessonStage.Failed when _lessonMissing:
+            <EmptyState Title="Урок недоступен"
+                        Description="Урок не найден или курс снят с публикации.">
+                <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">Открыть каталог</NavLink>
+            </EmptyState>
+            break;
+
+        case LessonStage.Failed:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить урок" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LessonStage.Theory:
+            @if (_exercises.Count == 0)
+            {
+                <EmptyState Title="В уроке пока нет упражнений"
+                            Description="Преподаватель ещё не добавил задания — загляните позже.">
+                    <NavLink href="/courses" class="font-semibold text-brand-600 hover:text-brand-700">Открыть каталог</NavLink>
+                </EmptyState>
+            }
+            else
+            {
+                <Card Eyebrow="Теория" Title="Перед уроком">
+                    <div class="flex flex-col gap-fl-3" tabindex="-1" @ref="_theoryRegion">
+                        @if (TheoryParagraphs.Count == 0)
+                        {
+                            <p class="text-text-muted">Теории в этом уроке нет — переходите к упражнениям.</p>
+                        }
+                        @foreach (var paragraph in TheoryParagraphs)
+                        {
+                            <p>@paragraph</p>
+                        }
+                    </div>
+                </Card>
+
+                <div class="flex flex-col items-start gap-fl-3">
+                    @if (_startError is not null)
+                    {
+                        <Alert Variant="AlertVariant.Danger" Title="Не удалось начать урок" Message="@_startError" />
+                    }
+                    <Button Size="ControlSize.Large"
+                            IsLoading="_starting"
+                            OnClick="StartAsync">Начать урок</Button>
+                </div>
+            }
+            break;
+
+        case LessonStage.Playing when CurrentExercise is { } exercise:
+            <div class="flex flex-col gap-fl-2">
+                <div class="flex flex-wrap items-center justify-between gap-fl-2 text-sm text-text-muted">
+                    <span role="status">Упражнение @(IndexNumber) из @_exercises.Count</span>
+                    <span>@RussianPlural.Format(_answeredCount, "ответ засчитан", "ответа засчитано", "ответов засчитано")</span>
+                </div>
+                <ProgressBar Label="Прогресс урока"
+                             Value="_answeredCount"
+                             Max="_exercises.Count"
+                             Size="ControlSize.Small" />
+            </div>
+
+            @if (_attemptClosedReason is not null)
+            {
+                <Card Eyebrow="Попытка закрыта" Title="Продолжить нельзя" Tone="CardTone.Muted">
+                    <div class="flex flex-col items-start gap-fl-3">
+                        <p class="text-text-muted">@_attemptClosedReason</p>
+                        <Button OnClick="Restart">Пройти урок заново</Button>
+                    </div>
+                </Card>
+            }
+            else
+            {
+                // Ключ обязателен: без него компонент одного типа переносит ответ с прошлого упражнения.
+                <div class="flex flex-col gap-fl-4" tabindex="-1" @ref="_exerciseRegion" @key="@($"exercise-{exercise.Id}")">
+                    <Card Eyebrow="@ExerciseKind(exercise.Type)">
+                        @switch (exercise.Type)
+                        {
+                            case ExerciseType.Choice:
+                                <ChoiceExercise Exercise="@exercise.ToUiModel()"
+                                              Status="_exerciseStatus"
+                                              OnSubmitAnswer="@(optionId => SubmitAsync(exercise, new AnswerPayload(optionId)))" />
+                                break;
+
+                            case ExerciseType.Translation:
+                                <TranslationExercise Exercise="@exercise.ToUiModel()"
+                                                    Status="_exerciseStatus"
+                                                    OnSubmitAnswer="@(text => SubmitAsync(exercise, new AnswerPayload(Text: text)))" />
+                                break;
+
+                            case ExerciseType.FillBlank:
+                                <FillBlankExercise Exercise="@exercise.ToUiModel()"
+                                                  Status="_exerciseStatus"
+                                                  OnSubmitAnswer="@(text => SubmitAsync(exercise, new AnswerPayload(Text: text)))" />
+                                break;
+
+                            case ExerciseType.AudioStub:
+                                <AudioStubExercise Exercise="@exercise.ToUiModel()"
+                                                  Status="_exerciseStatus"
+                                                  OnSubmitAnswer="@(text => SubmitAsync(exercise, new AnswerPayload(Text: text)))" />
+                                break;
+
+                            case ExerciseType.Matching:
+                                <MatchingExercise Exercise="@exercise.ToUiModel()"
+                                                 Status="_exerciseStatus"
+                                                 OnSubmitAnswer="(pairs) => SubmitAsync(exercise, PairPayload(pairs))" />
+                                break;
+
+                            default:
+                                <Alert Variant="AlertVariant.Warning"
+                                       Title="Это задание пока не поддерживается"
+                                       Message="Можно пропустить его — результат посчитает сервер." />
+                                break;
+                        }
+                    </Card>
+
+                    @if (_submitError is not null)
+                    {
+                        <div class="flex flex-col items-start gap-fl-3">
+                            <Alert Variant="AlertVariant.Danger" Title="Ответ не принят" Message="@_submitError" />
+                            <Button Variant="ButtonVariant.Secondary" OnClick="AllowRetry">Исправить ответ</Button>
+                        </div>
+                    }
+                </div>
+
+                @if (_exerciseStatus == ExerciseStatus.Checked)
+                {
+                    <div class="flex flex-wrap items-center gap-fl-3" tabindex="-1" @ref="_feedbackRegion">
+                        <Alert Variant="FeedbackVariant" Title="@FeedbackTitle" Message="@FeedbackMessage" />
+                        <Button OnClick="NextAsync" IsLoading="_completing">
+                            @(IsLastExercise ? "Показать результат" : "Дальше")
+                        </Button>
+                    </div>
+
+                    @if (_completeError is not null)
+                    {
+                        // Ответ принят и остаётся засчитанным: не удалось только запросить итог попытки.
+                        <div class="flex flex-col items-start gap-fl-3">
+                            <Alert Variant="AlertVariant.Danger" Title="Не удалось показать результат" Message="@_completeError" />
+                            <Button Variant="ButtonVariant.Secondary" OnClick="CompleteAsync" IsLoading="_completing">Повторить</Button>
+                        </div>
+                    }
+                }
+            }
+            break;
+
+        case LessonStage.Result when _result is not null:
+            <LessonResultView Result="_result" Rows="_resultRows" OnRetry="Restart" />
+            break;
+    }
+</div>
+
+@code {
+    private enum LessonStage
+    {
+        Loading,
+        Failed,
+        Theory,
+        Playing,
+        Result
+    }
+
+    private static readonly IReadOnlyDictionary<ExerciseType, string> ExerciseKinds = new Dictionary<ExerciseType, string>
+    {
+        [ExerciseType.Choice] = "Выбор варианта",
+        [ExerciseType.Matching] = "Сопоставление"
+    };
+
+    private const string AttemptClosedText =
+        "Попытка уже закрыта на сервере. Начните урок заново, чтобы пройти его ещё раз.";
+
+    [Parameter] public Guid LessonId { get; set; }
+
+    private LessonDetail? _lesson;
+    private IReadOnlyList<LessonExercise> _exercises = [];
+    private LessonStage _stage = LessonStage.Loading;
+    private string? _error;
+    private bool _lessonMissing;
+
+    private Guid? _attemptId;
+    private bool _starting;
+    private string? _startError;
+
+    private int _index;
+    private int _answeredCount;
+    private ExerciseStatus _exerciseStatus = ExerciseStatus.Idle;
+    private bool? _lastCorrect;
+    private string? _submitError;
+    private string? _completeError;
+    private string? _attemptClosedReason;
+    private bool _completing;
+
+    private AttemptResult? _result;
+    private IReadOnlyList<LessonResultRow> _resultRows = [];
+
+    private ElementReference _theoryRegion;
+    private ElementReference _exerciseRegion;
+    private ElementReference _feedbackRegion;
+    private bool _focusTheory;
+    private bool _focusExercise;
+    private bool _focusFeedback;
+
+    private string CourseHref => _lesson is null ? "/courses" : $"/courses/{_lesson.CourseId}";
+
+    private string PageTitleText => _lesson is null ? "Урок — FourLingo" : $"{_lesson.Title} — FourLingo";
+
+    private IReadOnlyList<string> TheoryParagraphs =>
+        _lesson?.Theory is { Length: > 0 } theory
+            ? [.. theory.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
+            : [];
+
+    private LessonExercise? CurrentExercise =>
+        _index >= 0 && _index < _exercises.Count ? _exercises[_index] : null;
+
+    private int IndexNumber => _index + 1;
+
+    private bool IsLastExercise => _index >= _exercises.Count - 1;
+
+    private AlertVariant FeedbackVariant => _lastCorrect switch
+    {
+        true => AlertVariant.Success,
+        false => AlertVariant.Warning,
+        _ => AlertVariant.Info
+    };
+
+    private string FeedbackTitle => _lastCorrect switch
+    {
+        true => "Верно",
+        false => "Неверно",
+        _ => "Ответ уже был засчитан"
+    };
+
+    private string FeedbackMessage => _lastCorrect switch
+    {
+        true => "Так держать — идём дальше.",
+        false => "Ошибка пойдёт в статистику: уроки повторения подскажут тему.",
+        _ => "Сервер принял этот ответ раньше, поэтому проверяем дальше."
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusTheory)
+        {
+            _focusTheory = false;
+            await FocusAsync(_theoryRegion);
+        }
+
+        if (_focusExercise)
+        {
+            _focusExercise = false;
+            await FocusAsync(_exerciseRegion);
+        }
+
+        if (_focusFeedback)
+        {
+            _focusFeedback = false;
+            await FocusAsync(_feedbackRegion);
+        }
+    }
+
+    // Область могла не отрисоваться (пустой урок), поэтому проверяем, что ссылка на элемент есть.
+    private static async Task FocusAsync(ElementReference region)
+    {
+        if (region.Id is not null)
+        {
+            await region.FocusAsync();
+        }
+    }
+
+    // Компоненты перевода, пропуска и аудирования подписывают задание сами, поэтому метка нужна только этим двум.
+    private static string? ExerciseKind(ExerciseType type)
+        => ExerciseKinds.TryGetValue(type, out var kind) ? kind : null;
+
+    private static AnswerPayload PairPayload(IReadOnlyList<MatchingPair> matches)
+        => new(Pairs: [.. matches.Select(match => new AnswerPair(match.Left, match.Right))]);
+
+    private async Task LoadAsync()
+    {
+        _stage = LessonStage.Loading;
+        _error = null;
+        _lessonMissing = false;
+        _attemptId = null;
+        _startError = null;
+
+        try
+        {
+            var lesson = await Api.GetJsonAsync<LessonDetail>($"api/v1/content/lessons/{LessonId}");
+            if (lesson is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _stage = LessonStage.Failed;
+                return;
+            }
+
+            _lesson = lesson;
+            _exercises = [.. lesson.Exercises.OrderBy(exercise => exercise.Order)];
+            _stage = LessonStage.Theory;
+            _focusTheory = true;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _lessonMissing = ex.Code is "lesson_not_found" or "course_not_published" or "course_not_found";
+            _stage = LessonStage.Failed;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _stage = LessonStage.Failed;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (_starting || _attemptId is not null)
+        {
+            return;
+        }
+
+        _starting = true;
+        _startError = null;
+
+        try
+        {
+            // Тело пустое, порядок упражнений сервер фиксирует сам и возвращает снимком.
+            var response = await Api.PostAsync<StartAttemptResponse>($"api/v1/content/lessons/{LessonId}/attempts");
+            if (response is null || response.AttemptId == Guid.Empty)
+            {
+                _startError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            _attemptId = response.AttemptId;
+            UseAttemptOrder(response.ExerciseIds);
+            _index = 0;
+            _answeredCount = 0;
+            _exerciseStatus = ExerciseStatus.Idle;
+            _lastCorrect = null;
+            _submitError = null;
+            _completeError = null;
+            _attemptClosedReason = null;
+            _stage = LessonStage.Playing;
+            _focusExercise = true;
+        }
+        catch (ApiException ex)
+        {
+            _startError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _startError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _starting = false;
+        }
+    }
+
+    // Снимок порядка из попытки важнее списка урока: контент мог измениться между запросами.
+    private void UseAttemptOrder(IReadOnlyList<Guid>? snapshot)
+    {
+        if (snapshot is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var ordered = new List<LessonExercise>(snapshot.Count);
+        foreach (var exerciseId in snapshot.Distinct())
+        {
+            var exercise = _exercises.FirstOrDefault(item => item.Id == exerciseId);
+            if (exercise is not null && !ordered.Contains(exercise))
+            {
+                ordered.Add(exercise);
+            }
+        }
+
+        if (ordered.Count > 0)
+        {
+            _exercises = ordered;
+        }
+    }
+
+    private async Task SubmitAsync(LessonExercise exercise, AnswerPayload payload)
+    {
+        if (_exerciseStatus != ExerciseStatus.Idle || _attemptId is not { } attemptId)
+        {
+            return;
+        }
+
+        _exerciseStatus = ExerciseStatus.Submitting;
+        _submitError = null;
+        _lastCorrect = null;
+
+        try
+        {
+            // Проверка и статистика — на сервере, клиент только показывает его ответ.
+            var response = await Api.PostJsonAsync<SubmitAnswerRequest, SubmitAnswerResponse>(
+                $"api/v1/content/attempts/{attemptId}/answers",
+                new SubmitAnswerRequest(exercise.Id, payload));
+
+            if (response is null)
+            {
+                _submitError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _exerciseStatus = ExerciseStatus.Idle;
+                return;
+            }
+
+            _lastCorrect = response.IsCorrect;
+            _answeredCount = response.AnsweredCount;
+            _exerciseStatus = ExerciseStatus.Checked;
+            _focusFeedback = true;
+        }
+        catch (ApiException ex) when (ex.Code is "answer_already_submitted")
+        {
+            _lastCorrect = null;
+            _exerciseStatus = ExerciseStatus.Checked;
+            _focusFeedback = true;
+        }
+        catch (ApiException ex) when (IsAttemptClosed(ex))
+        {
+            _exerciseStatus = ExerciseStatus.Idle;
+            _attemptClosedReason = AttemptClosedText;
+        }
+        catch (ApiException ex)
+        {
+            _submitError = ex.Message;
+            _exerciseStatus = ExerciseStatus.Idle;
+        }
+        catch (HttpRequestException)
+        {
+            _submitError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _exerciseStatus = ExerciseStatus.Idle;
+        }
+    }
+
+    private void AllowRetry()
+    {
+        _submitError = null;
+        _exerciseStatus = ExerciseStatus.Idle;
+        _focusExercise = true;
+    }
+
+    private async Task NextAsync()
+    {
+        if (_completing)
+        {
+            return;
+        }
+
+        if (!IsLastExercise)
+        {
+            _index++;
+            _exerciseStatus = ExerciseStatus.Idle;
+            _lastCorrect = null;
+            _submitError = null;
+            _completeError = null;
+            _focusExercise = true;
+            return;
+        }
+
+        await CompleteAsync();
+    }
+
+    private async Task CompleteAsync()
+    {
+        if (_attemptId is not { } attemptId)
+        {
+            return;
+        }
+
+        _completing = true;
+        _completeError = null;
+
+        try
+        {
+            var result = await Api.PostAsync<AttemptResult>($"api/v1/content/attempts/{attemptId}/complete");
+            if (result is null)
+            {
+                _completeError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                return;
+            }
+
+            _result = result;
+            _resultRows = BuildRows(result);
+            _stage = LessonStage.Result;
+        }
+        catch (ApiException ex) when (IsAttemptClosed(ex))
+        {
+            _attemptClosedReason = AttemptClosedText;
+        }
+        catch (ApiException ex)
+        {
+            _completeError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _completeError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+        }
+        finally
+        {
+            _completing = false;
+        }
+    }
+
+    private IReadOnlyList<LessonResultRow> BuildRows(AttemptResult result)
+        =>
+        [
+            .. result.Exercises.Select(item => new LessonResultRow(
+                Title: _exercises.FirstOrDefault(exercise => exercise.Id == item.ExerciseId)?.Prompt ?? "Упражнение",
+                IsCorrect: item.IsCorrect,
+                Answered: item.Answered))
+        ];
+
+    private static bool IsAttemptClosed(ApiException ex)
+        => ex.Code is "attempt_already_completed" or "attempt_not_found" or "exercise_not_found";
+
+    private void Restart()
+    {
+        _attemptId = null;
+        _attemptClosedReason = null;
+        _result = null;
+        _resultRows = [];
+        _index = 0;
+        _answeredCount = 0;
+        _exerciseStatus = ExerciseStatus.Idle;
+        _lastCorrect = null;
+        _submitError = null;
+        _completeError = null;
+        _startError = null;
+        _stage = LessonStage.Theory;
+        _focusTheory = true;
+    }
+}

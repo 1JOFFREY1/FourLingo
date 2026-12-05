@@ -15,6 +15,9 @@ public sealed class ExerciseAttemptConfiguration : IEntityTypeConfiguration<Exer
         builder.Property(attempt => attempt.XpEarned).HasDefaultValue(0).IsRequired();
         builder.HasIndex(attempt => new { attempt.LessonAttemptId, attempt.ExerciseId }).IsUnique();
         builder.HasIndex(attempt => new { attempt.LessonAttemptId, attempt.Order }).IsUnique();
+
+        // §9.4 (#81b): the overview reads the latest answered exercise per user.
+        builder.HasIndex(attempt => attempt.AnsweredAtUtc);
         builder.HasOne(attempt => attempt.LessonAttempt)
             .WithMany(lessonAttempt => lessonAttempt.ExerciseAttempts)
             .HasForeignKey(attempt => attempt.LessonAttemptId)

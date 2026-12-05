@@ -26,3 +26,72 @@ jobs:
 
       - name: Test
         run: dotnet test backend/FourLingo.slnx --configuration Release --no-build
+
+  e2e-tests:
+    runs-on: ubuntu-latest
+    env:
+    
+      Jwt__SigningKey: "fourlingo-ci-e2e-signing-key-32-bytes-minimum"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/e2e/package-lock.json
+
+      - name: Install CSS dependencies and build Tailwind
+        run: |
+          npm ci
+          npm run build:css
+        working-directory: frontend
+
+      - name: Build backend and web app
+        run: |
+          dotnet build backend/src/FourLingo.Api/FourLingo.Api.csproj
+          dotnet build frontend/FourLingo.Web/FourLingo.Web.csproj
+
+      - name: Install E2E dependencies
+        run: npm ci
+        working-directory: frontend/e2e
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/e2e/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend/e2e
+
+      - name: Install Playwright OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+        working-directory: frontend/e2e
+
+      - name: Typecheck E2E specs
+        run: npm run typecheck
+        working-directory: frontend/e2e
+
+      - name: Run Playwright E2E tests
+        run: npm test
+        working-directory: frontend/e2e
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/e2e/playwright-report
+            frontend/e2e/test-results

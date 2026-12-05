@@ -1,0 +1,100 @@
+@namespace FourLingo.Web.Components
+@inject IApiClient Api
+
+<section class="flex flex-col gap-fl-4" aria-label="Прогресс по курсам">
+    <h2 class="text-lg font-semibold">Курсы</h2>
+
+    @switch (_status)
+    {
+        case LoadStatus.Loading:
+            <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                <Spinner Size="ControlSize.Small" />
+                <span>Загружаем прогресс по курсам…</span>
+            </div>
+            break;
+
+        case LoadStatus.Error:
+            <div class="flex flex-col items-start gap-fl-3">
+                <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить прогресс по курсам" Message="@_error" />
+                <Button Variant="ButtonVariant.Secondary" OnClick="LoadAsync">Повторить</Button>
+            </div>
+            break;
+
+        case LoadStatus.Success when _courses.Count == 0:
+            <EmptyState Title="Курсов пока нет"
+                        Description="Как только появится опубликованный курс, здесь отобразится его прогресс." />
+            break;
+
+        case LoadStatus.Success:
+            <ul class="grid gap-fl-4 md:grid-cols-2">
+                @foreach (var course in _courses)
+                {
+                    <li>
+                        <Card Eyebrow="@CefrLevel.Code(course.Level)" Title="@course.Title">
+                            <ChildContent>
+                                <ProgressBar Label="@($"Прогресс курса {course.Title}")"
+                                             Value="course.ProgressPercent"
+                                             ShowValue="true"
+                                             Size="ControlSize.Small" />
+                                <p class="mt-fl-2 text-sm text-text-muted">
+                                    @RussianPlural.Format(course.CompletedLessonCount, "урок пройден", "урока пройдено", "уроков пройдено") из @course.LessonCount
+                                </p>
+                            </ChildContent>
+                            <Footer>
+                                <NavLink href="@($"/courses/{course.CourseId}")"
+                                         class="font-semibold text-brand-600 hover:text-brand-700">
+                                    Открыть курс
+                                </NavLink>
+                            </Footer>
+                        </Card>
+                    </li>
+                }
+            </ul>
+            break;
+    }
+</section>
+
+@code {
+    private IReadOnlyList<ProgressCourse> _courses = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        _error = null;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var overview = await Api.GetJsonAsync<ProgressOverview>("api/v1/progress", cts.Token);
+            if (overview is null)
+            {
+                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
+                _status = LoadStatus.Error;
+                return;
+            }
+
+            _courses = overview.Courses;
+            _status = LoadStatus.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _status = LoadStatus.Error;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _status = LoadStatus.Error;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _status = LoadStatus.Error;
+        }
+    }
+}
