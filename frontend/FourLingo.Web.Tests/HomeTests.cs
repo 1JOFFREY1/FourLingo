@@ -85,12 +85,47 @@ public sealed class HomeTests : BunitContext
             Assert.Contains("Привет, Анна!", page.Markup);
             Assert.Contains("Уровень 5", page.Markup);
             Assert.Contains("1240 XP всего", page.Markup);
+            Assert.Contains("Рекомендуем продолжить", page.Markup);
             Assert.Contains("Английский A1", page.Markup);
-            Assert.Contains("Продолжить", page.Markup);
         });
 
         Assert.Contains("api/v1/progress/summary", _getUrls);
         Assert.Contains("api/v1/content/courses", _getUrls);
+    }
+
+    [Fact]
+    public void Home_ContinueCourse_PrefersInProgress_AndDoesNotDuplicateCard()
+    {
+        SetAuth(authenticated: true);
+        var completedId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var inProgressId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var notStartedId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+
+        _api.GetJsonHandler = url =>
+        {
+            _getUrls.Add(url);
+            return url switch
+            {
+                "api/v1/progress/summary" => new ProgressSummary(0, 1, 100, 0, new StreakInfo(0, 0, 0), new DailyGoalInfo(30, 0, false), 0, 0),
+                "api/v1/content/courses" => new[]
+                {
+                    new CourseSummary(completedId, "Курс завершённый", "Done", 1, 1, 5, 5, 100),
+                    new CourseSummary(inProgressId, "Курс в процессе", "Now", 1, 1, 5, 2, 40),
+                    new CourseSummary(notStartedId, "Курс не начат", "Next", 1, 1, 5, 0, 0)
+                },
+                _ => throw new InvalidOperationException($"Unexpected GET {url}")
+            };
+        };
+
+        var page = Render<Home>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Рекомендуем продолжить", page.Markup);
+            Assert.Contains("Курс в процессе", page.Markup);
+            // continue card + list should not duplicate the selected course title link context excessively
+            Assert.Equal(1, CountOccurrences(page.Markup, $"href=\"/courses/{inProgressId}\""));
+        });
     }
 
     [Fact]
@@ -122,6 +157,31 @@ public sealed class HomeTests : BunitContext
     }
 
     [Fact]
+    public void Home_CoursesError_DoesNotBreakSummary()
+    {
+        SetAuth(authenticated: true);
+        _api.GetJsonHandler = url =>
+        {
+            _getUrls.Add(url);
+            return url switch
+            {
+                "api/v1/progress/summary" => new ProgressSummary(100, 2, 200, 50, new StreakInfo(1, 2, 0), new DailyGoalInfo(30, 10, false), 1, 80),
+                "api/v1/content/courses" => throw new ApiException("Сервер недоступен", HttpStatusCode.InternalServerError, NoErrors),
+                _ => throw new InvalidOperationException($"Unexpected GET {url}")
+            };
+        };
+
+        var page = Render<Home>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Уровень 2", page.Markup);
+            Assert.Contains("Не удалось загрузить курсы", page.Markup);
+            Assert.Contains("Повторить", page.Markup);
+        });
+    }
+
+    [Fact]
     public void Home_EmptyCourses_ShowsEmptyState()
     {
         SetAuth(authenticated: true);
@@ -141,6 +201,7 @@ public sealed class HomeTests : BunitContext
         page.WaitForAssertion(() =>
         {
             Assert.Contains("Пока нет доступных курсов", page.Markup);
+            Assert.DoesNotContain("Рекомендуем продолжить", page.Markup);
         });
     }
 
@@ -166,5 +227,18 @@ public sealed class HomeTests : BunitContext
             Assert.Contains("Админка: курсы", page.Markup);
             Assert.Contains("Админка: статистика", page.Markup);
         });
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 }
