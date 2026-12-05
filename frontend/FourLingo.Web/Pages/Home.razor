@@ -1,57 +1,300 @@
 @page "/"
+@using System.Security.Claims
 @inject IApiClient Api
+@inject AuthenticationStateProvider AuthStateProvider
 
-<PageTitle>FourLingo - Главная</PageTitle>
+<PageTitle>FourLingo — главная</PageTitle>
 
-<h1>Главная</h1>
-<p class="mt-fl-2 max-w-2xl text-text-muted">
-    Платформа для изучения английского: уроки по уровню CEFR, интервальные повторения,
-    ИИ-собеседник и точный прогресс.
-</p>
-
-<section class="mt-fl-8 max-w-2xl">
-    <h2 class="text-lg font-semibold">Статус API</h2>
-    <div class="mt-fl-3">
-        @switch (_status)
-        {
-            case LoadStatus.Loading:
-                <Spinner Label="Проверяем API:" />
-                break;
-            case LoadStatus.Success:
-                <Alert Variant="AlertVariant.Success"
-                       Title="API доступен"
-                       Message="@($"Ответ /health: {_health}")" />
-                break;
-            case LoadStatus.Error:
-                <div class="flex flex-col items-start gap-fl-3">
-                    <Alert Variant="AlertVariant.Danger" Title="API недоступен" Message="@_error" />
-                    <Button Variant="ButtonVariant.Secondary" OnClick="CheckHealth">Повторить</Button>
+<AuthorizeView>
+    <NotAuthorized>
+        <div class="mx-auto flex w-full max-w-5xl flex-col gap-fl-10">
+            <section aria-labelledby="home-hero-title" class="rounded-fl-lg border border-border bg-surface px-fl-6 py-fl-8 shadow-sm">
+                <p class="text-sm font-semibold uppercase tracking-wide text-brand-600">Английский без перегруза</p>
+                <h1 id="home-hero-title" class="mt-fl-3 max-w-3xl text-3xl font-bold tracking-tight text-text sm:text-4xl">
+                    Учите английский понятно, регулярно и с поддержкой ИИ
+                </h1>
+                <p class="mt-fl-4 max-w-2xl text-base text-text-muted">
+                    FourLingo помогает пройти путь от первого урока до уверенной практики: короткие уроки,
+                    умные повторения и честный прогресс по уровням CEFR.
+                </p>
+                <div class="mt-fl-6 flex flex-wrap items-center gap-fl-3">
+                    <NavLink href="/register" class="inline-flex items-center justify-center rounded-fl-md bg-brand-600 px-fl-5 py-fl-3 text-sm font-semibold text-white hover:bg-brand-700">
+                        Начать
+                    </NavLink>
+                    <NavLink href="/login" class="inline-flex items-center justify-center rounded-fl-md border border-border bg-canvas px-fl-5 py-fl-3 text-sm font-semibold text-text hover:bg-surface">
+                        Войти
+                    </NavLink>
                 </div>
-                break;
-        }
-    </div>
-</section>
+            </section>
+
+            <section aria-labelledby="home-benefits-title" class="flex flex-col gap-fl-4">
+                <div>
+                    <h2 id="home-benefits-title" class="text-2xl font-semibold text-text">Почему это удобно</h2>
+                    <p class="mt-fl-2 text-text-muted">Всё нужное для регулярной практики — в одном месте.</p>
+                </div>
+                <div class="grid gap-fl-4 md:grid-cols-2 xl:grid-cols-4">
+                    <Card Eyebrow="Практика" Title="ИИ-собеседник">
+                        <p class="text-sm text-text-muted">Тренируйте живые ответы в чате и получайте подсказки по ходу диалога.</p>
+                    </Card>
+                    <Card Eyebrow="Память" Title="SRS-повторения">
+                        <p class="text-sm text-text-muted">Слова и темы возвращаются вовремя, чтобы закрепиться без зубрёжки.</p>
+                    </Card>
+                    <Card Eyebrow="Прогресс" Title="Уровни и цели">
+                        <p class="text-sm text-text-muted">Видно, сколько XP набрано, какой уровень сейчас и что делать дальше.</p>
+                    </Card>
+                    <Card Eyebrow="Мотивация" Title="Геймификация">
+                        <p class="text-sm text-text-muted">Стрик, дневная цель и достижения помогают не бросать обучение.</p>
+                    </Card>
+                </div>
+            </section>
+
+            <section aria-labelledby="home-steps-title" class="flex flex-col gap-fl-4">
+                <div>
+                    <h2 id="home-steps-title" class="text-2xl font-semibold text-text">Как это работает</h2>
+                    <p class="mt-fl-2 text-text-muted">Три простых шага, чтобы начать заниматься.</p>
+                </div>
+                <ol class="grid gap-fl-4 md:grid-cols-3">
+                    <li>
+                        <Card Eyebrow="Шаг 1" Title="Создайте аккаунт">
+                            <p class="text-sm text-text-muted">Зарегистрируйтесь и войдите, чтобы сохранить прогресс.</p>
+                        </Card>
+                    </li>
+                    <li>
+                        <Card Eyebrow="Шаг 2" Title="Выберите курс">
+                            <p class="text-sm text-text-muted">Начните с подходящего уровня и проходите короткие уроки.</p>
+                        </Card>
+                    </li>
+                    <li>
+                        <Card Eyebrow="Шаг 3" Title="Закрепляйте результат">
+                            <p class="text-sm text-text-muted">Повторяйте сложное, общайтесь с ИИ и следите за прогрессом.</p>
+                        </Card>
+                    </li>
+                </ol>
+            </section>
+        </div>
+    </NotAuthorized>
+
+    <Authorized Context="auth">
+        <div class="mx-auto flex w-full max-w-5xl flex-col gap-fl-8">
+            <section aria-labelledby="home-dashboard-title" class="flex flex-col gap-fl-2">
+                <p class="text-sm font-semibold uppercase tracking-wide text-brand-600">Ваше обучение</p>
+                <h1 id="home-dashboard-title" class="text-3xl font-bold tracking-tight text-text">
+                    Привет, @GetDisplayName(auth.User)!
+                </h1>
+                <p class="text-text-muted">Продолжайте заниматься в удобном темпе — прогресс и курсы уже рядом.</p>
+            </section>
+
+            <section aria-labelledby="home-summary-title" class="flex flex-col gap-fl-4">
+                <div class="flex items-center justify-between gap-fl-3">
+                    <h2 id="home-summary-title" class="text-2xl font-semibold text-text">Сводка прогресса</h2>
+                    <NavLink href="/progress" class="text-sm font-semibold text-brand-600 hover:text-brand-700">Весь прогресс</NavLink>
+                </div>
+
+                @switch (_summaryStatus)
+                {
+                    case LoadStatus.Loading:
+                        <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                            <Spinner Size="ControlSize.Small" />
+                            <span>Загружаем сводку…</span>
+                        </div>
+                        break;
+                    case LoadStatus.Error:
+                        <div class="flex flex-col items-start gap-fl-3">
+                            <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить сводку" Message="@_summaryError" />
+                            <Button Variant="ButtonVariant.Secondary" OnClick="LoadSummaryAsync">Повторить</Button>
+                        </div>
+                        break;
+                    case LoadStatus.Success when _summary is not null:
+                        <div class="grid gap-fl-4 sm:grid-cols-2 xl:grid-cols-4">
+                            <Card Eyebrow="Уровень" Title="@($"Уровень {_summary.Level}")">
+                                <p class="text-sm text-text-muted">@_summary.TotalXp XP всего · до следующего уровня @_summary.NextLevelXp XP</p>
+                            </Card>
+                            <Card Eyebrow="Стрик" Title="@RussianPlural.Format(_summary.Streak.Current, "день", "дня", "дней")">
+                                <p class="text-sm text-text-muted">Лучший результат: @RussianPlural.Format(_summary.Streak.Best, "день", "дня", "дней").</p>
+                            </Card>
+                            <Card Eyebrow="Дневная цель" Title="@($"{_summary.DailyGoal.TodayXp} / {_summary.DailyGoal.TargetXp} XP")">
+                                <p class="text-sm text-text-muted">@(_summary.DailyGoal.GoalMet ? "Цель на сегодня выполнена." : "Ещё немного — и цель будет закрыта.")</p>
+                            </Card>
+                            <Card Eyebrow="Точность" Title="@($"{_summary.OverallAccuracyPercent}%")">
+                                <p class="text-sm text-text-muted">Завершено уроков: @_summary.LessonsCompletedCount.</p>
+                            </Card>
+                        </div>
+                        break;
+                }
+            </section>
+
+            <section aria-labelledby="home-courses-title" class="flex flex-col gap-fl-4">
+                <div class="flex items-center justify-between gap-fl-3">
+                    <h2 id="home-courses-title" class="text-2xl font-semibold text-text">Продолжить обучение</h2>
+                    <NavLink href="/courses" class="text-sm font-semibold text-brand-600 hover:text-brand-700">Все курсы</NavLink>
+                </div>
+
+                @switch (_coursesStatus)
+                {
+                    case LoadStatus.Loading:
+                        <div class="flex items-center gap-fl-2 text-text-muted" role="status">
+                            <Spinner Size="ControlSize.Small" />
+                            <span>Загружаем курсы…</span>
+                        </div>
+                        break;
+                    case LoadStatus.Error:
+                        <div class="flex flex-col items-start gap-fl-3">
+                            <Alert Variant="AlertVariant.Danger" Title="Не удалось загрузить курсы" Message="@_coursesError" />
+                            <Button Variant="ButtonVariant.Secondary" OnClick="LoadCoursesAsync">Повторить</Button>
+                        </div>
+                        break;
+                    case LoadStatus.Success when _courses.Count == 0:
+                        <EmptyState Title="Пока нет доступных курсов"
+                                    Description="Когда появятся опубликованные курсы, здесь можно будет продолжить обучение." />
+                        break;
+                    case LoadStatus.Success:
+                        @if (_continueCourse is not null)
+                        {
+                            <Card Eyebrow="Рекомендуем продолжить" Title="@_continueCourse.Title">
+                                <ChildContent>
+                                    <p class="text-sm text-text-muted">@_continueCourse.Description</p>
+                                    <div class="mt-fl-3 flex flex-wrap items-center gap-fl-2 text-sm text-text-muted">
+                                        <Badge Variant="BadgeVariant.Brand">@CefrLevel.Code(_continueCourse.Level)</Badge>
+                                        <span>@_continueCourse.ProgressPercent% пройдено</span>
+                                    </div>
+                                </ChildContent>
+                                <Footer>
+                                    <NavLink href="@($"/courses/{_continueCourse.Id}")" class="font-semibold text-brand-600 hover:text-brand-700">
+                                        Продолжить
+                                    </NavLink>
+                                </Footer>
+                            </Card>
+                        }
+
+                        <ul class="grid gap-fl-4 md:grid-cols-2">
+                            @foreach (var course in _courses.Where(c => c.Id != _continueCourse?.Id).Take(4))
+                            {
+                                <li>
+                                    <Card Eyebrow="@CefrLevel.Code(course.Level)" Title="@course.Title">
+                                        <ChildContent>
+                                            <p class="text-sm text-text-muted">@course.Description</p>
+                                            <p class="mt-fl-2 text-sm text-text-muted">@course.CompletedLessonCount из @course.LessonCount уроков</p>
+                                            <div class="mt-fl-3">
+                                                <ProgressBar Label="@($"Прогресс курса {course.Title}")" Value="course.ProgressPercent" ShowValue="true" Size="ControlSize.Small" />
+                                            </div>
+                                        </ChildContent>
+                                        <Footer>
+                                            <NavLink href="@($"/courses/{course.Id}")" class="font-semibold text-brand-600 hover:text-brand-700">Открыть курс</NavLink>
+                                        </Footer>
+                                    </Card>
+                                </li>
+                            }
+                        </ul>
+                        break;
+                }
+            </section>
+
+            <section aria-labelledby="home-links-title" class="flex flex-col gap-fl-4">
+                <h2 id="home-links-title" class="text-2xl font-semibold text-text">Быстрые ссылки</h2>
+                <div class="grid gap-fl-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <NavLink href="/courses" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">Курсы</NavLink>
+                    <NavLink href="/progress" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">Прогресс</NavLink>
+                    <NavLink href="/review" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">Повторение</NavLink>
+                    <NavLink href="/chat" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">ИИ-чат</NavLink>
+                </div>
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <div class="grid gap-fl-4 sm:grid-cols-2">
+                            <NavLink href="/admin/courses" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">Админка: курсы</NavLink>
+                            <NavLink href="/admin/stats" class="rounded-fl-md border border-border bg-surface p-fl-4 text-sm font-semibold text-text hover:bg-canvas">Админка: статистика</NavLink>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+            </section>
+        </div>
+    </Authorized>
+</AuthorizeView>
 
 @code {
-    private LoadStatus _status = LoadStatus.Loading;
-    private string? _health;
-    private string? _error;
+    private LoadStatus _summaryStatus = LoadStatus.Loading;
+    private LoadStatus _coursesStatus = LoadStatus.Loading;
+    private ProgressSummary? _summary;
+    private IReadOnlyList<CourseSummary> _courses = [];
+    private CourseSummary? _continueCourse;
+    private string? _summaryError;
+    private string? _coursesError;
 
-    protected override Task OnInitializedAsync() => CheckHealth();
-
-    private async Task CheckHealth()
+    protected override async Task OnInitializedAsync()
     {
-        _status = LoadStatus.Loading;
-        _error = null;
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated == true)
+        {
+            await Task.WhenAll(LoadSummaryAsync(), LoadCoursesAsync());
+        }
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        _summaryStatus = LoadStatus.Loading;
+        _summaryError = null;
 
         var result = await PageLoad.RunAsync(
-            ct => Api.GetStringAsync("/health", ct),
-            _health);
+            ct => Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary", ct),
+            raw => raw is null
+                ? (false, default(ProgressSummary)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _summary);
 
-        _health = result.Value;
-        _error = result.Error == PageLoad.NetworkMessage
-            ? "Не удалось подключиться к API. Проверьте, запущен ли бэкенд."
-            : result.Error;
-        _status = result.Status;
+        _summary = result.Value;
+        _summaryError = result.Error;
+        _summaryStatus = result.Status;
+    }
+
+    private async Task LoadCoursesAsync()
+    {
+        _coursesStatus = LoadStatus.Loading;
+        _coursesError = null;
+
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<IReadOnlyList<CourseSummary>>("api/v1/content/courses", ct),
+            raw => raw is null
+                ? (false, default(IReadOnlyList<CourseSummary>)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _courses);
+
+        _courses = result.Value ?? [];
+        _continueCourse = PickContinueCourse(_courses);
+        _coursesError = result.Error;
+        _coursesStatus = result.Status;
+    }
+
+    private static CourseSummary? PickContinueCourse(IReadOnlyList<CourseSummary> courses)
+    {
+        var inProgress = courses
+            .Where(c => c.ProgressPercent is > 0 and < 100)
+            .OrderByDescending(c => c.ProgressPercent)
+            .ThenBy(c => c.Level)
+            .ThenBy(c => c.Title)
+            .FirstOrDefault();
+        if (inProgress is not null)
+        {
+            return inProgress;
+        }
+
+        var notStarted = courses
+            .Where(c => c.ProgressPercent == 0)
+            .OrderBy(c => c.Level)
+            .ThenBy(c => c.Title)
+            .FirstOrDefault();
+        if (notStarted is not null)
+        {
+            return notStarted;
+        }
+
+        return courses
+            .OrderBy(c => c.Level)
+            .ThenBy(c => c.Title)
+            .FirstOrDefault();
+    }
+
+    private static string GetDisplayName(ClaimsPrincipal user)
+    {
+        var name = user.Identity?.Name;
+        return string.IsNullOrWhiteSpace(name) ? "пользователь" : name;
     }
 }
