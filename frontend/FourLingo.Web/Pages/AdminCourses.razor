@@ -216,27 +216,14 @@
         _status = LoadStatus.Loading;
         _error = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            _courses = await Api.GetJsonAsync<CourseAdminSummary[]>("api/v1/admin/courses", cts.Token) ?? [];
-            _status = LoadStatus.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<CourseAdminSummary[]>("api/v1/admin/courses", ct),
+            raw => (true, raw ?? [], (string?)null),
+            _courses);
+
+        _courses = result.Value ?? [];
+        _error = result.Error;
+        _status = result.Status;
     }
 
     private void OpenCreate() => OpenDialog(AdminDialogMode.Create, null);
@@ -304,40 +291,31 @@
         _dialogError = null;
         _serverErrors = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await request(cts.Token);
-            if (response is null)
-            {
-                _dialogError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                return;
-            }
+        var result = await PageLoad.RunAsync(
+            request,
+            raw => raw is null
+                ? (false, default(CourseAdminSummary)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null));
 
+        if (result.IsSuccess)
+        {
             CloseDialog();
+            _isBusy = false;
             await LoadAsync();
+            return;
         }
-        catch (ApiException ex) when (ex.Code == "validation_error")
+
+        if (result.Exception?.Code == "validation_error")
         {
             // Ошибки полей остаются в форме: видно, какое значение не прошло проверку.
-            _serverErrors = ex.Errors;
+            _serverErrors = result.Exception.Errors;
         }
-        catch (OperationCanceledException)
+        else
         {
-            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _dialogError = result.Error;
         }
-        catch (ApiException ex)
-        {
-            _dialogError = ex.Message;
-        }
-        catch (HttpRequestException)
-        {
-            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
-            _isBusy = false;
-        }
+
+        _isBusy = false;
     }
 
     private async Task TogglePublicationAsync(CourseAdminSummary course)
@@ -358,43 +336,27 @@
         // к прежнему значению — админ не должен видеть «опубликовано», если сервер отказал.
         ReplaceCourse(course with { IsPublished = targetPublished });
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.PatchJsonAsync<SetCoursePublicationRequest, CourseAdminSummary>(
+        var result = await PageLoad.RunAsync(
+            ct => Api.PatchJsonAsync<SetCoursePublicationRequest, CourseAdminSummary>(
                 $"api/v1/admin/courses/{course.Id}/publication",
                 new SetCoursePublicationRequest(targetPublished),
-                cts.Token);
+                ct),
+            raw => raw is null
+                ? (false, default(CourseAdminSummary)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null));
 
-            if (response is null)
-            {
-                ReplaceCourse(course);
-                ShowRowError(course.Id, "Сервер вернул пустой ответ. Попробуйте ещё раз.");
-                return;
-            }
+        if (result.IsSuccess)
+        {
+            ReplaceCourse(result.Value!);
+        }
+        else
+        {
+            ReplaceCourse(course);
+            ShowRowError(course.Id, result.Error!);
+        }
 
-            ReplaceCourse(response);
-        }
-        catch (OperationCanceledException)
-        {
-            ReplaceCourse(course);
-            ShowRowError(course.Id, "Сервер не ответил за 10 секунд. Попробуйте ещё раз.");
-        }
-        catch (ApiException ex)
-        {
-            ReplaceCourse(course);
-            ShowRowError(course.Id, ex.Message);
-        }
-        catch (HttpRequestException)
-        {
-            ReplaceCourse(course);
-            ShowRowError(course.Id, "Не удалось связаться с сервером. Проверьте, запущен ли API.");
-        }
-        finally
-        {
-            _isBusy = false;
-            _busyRowId = null;
-        }
+        _isBusy = false;
+        _busyRowId = null;
     }
 
     private void ReplaceCourse(CourseAdminSummary course) =>
@@ -411,34 +373,26 @@
         _isBusy = true;
         _dialogError = null;
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await Api.DeleteAsync($"api/v1/admin/courses/{courseId}", cts.Token);
+        var result = await PageLoad.RunAsync<object?>(
+            async ct =>
+            {
+                await Api.DeleteAsync($"api/v1/admin/courses/{courseId}", ct);
+                return true;
+            });
 
+        if (result.IsSuccess)
+        {
             CloseDialog();
-            await LoadAsync();
-        }
-        catch (ApiException ex) when (ex.Code == "content_in_use")
-        {
-            _dialogError = "У курса есть попытки прохождения. Снимите курс с публикации вместо удаления.";
-        }
-        catch (OperationCanceledException)
-        {
-            _dialogError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-        }
-        catch (ApiException ex)
-        {
-            _dialogError = ex.Message;
-        }
-        catch (HttpRequestException)
-        {
-            _dialogError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-        }
-        finally
-        {
             _isBusy = false;
+            await LoadAsync();
+            return;
         }
+
+        _dialogError = result.Exception?.Code == "content_in_use"
+            ? "У курса есть попытки прохождения. Снимите курс с публикации вместо удаления."
+            : result.Error;
+
+        _isBusy = false;
     }
 
     private void ShowRowError(Guid courseId, string message)

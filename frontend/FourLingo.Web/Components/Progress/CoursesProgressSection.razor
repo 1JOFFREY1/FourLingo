@@ -66,35 +66,19 @@
         _status = LoadStatus.Loading;
         _error = null;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<ProgressOverview>("api/v1/progress", ct),
+            raw => raw is null
+                ? (false, default(ProgressOverview)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _courses.Count == 0 ? null : new ProgressOverview(0, 0, 0, new StreakInfo(0, 0, 0), new DailyGoalInfo(0, 0, false), _courses));
 
-        try
+        if (result.IsSuccess)
         {
-            var overview = await Api.GetJsonAsync<ProgressOverview>("api/v1/progress", cts.Token);
-            if (overview is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
+            _courses = result.Value!.Courses;
+        }
 
-            _courses = overview.Courses;
-            _status = LoadStatus.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+        _error = result.Error;
+        _status = result.Status;
     }
 }

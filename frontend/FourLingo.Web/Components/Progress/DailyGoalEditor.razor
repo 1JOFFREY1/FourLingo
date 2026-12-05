@@ -58,59 +58,61 @@
             return;
         }
 
-        _saved = false;
-        _saveError = null;
         _fieldError = null;
+        _saveError = null;
+        _saved = false;
 
-        if (!int.TryParse(_selected, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetXp)
-            || targetXp is < 10 or > 500)
+        if (!int.TryParse(_selected, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetXp))
         {
-            _fieldError = "Выберите значение от 10 до 500 XP.";
+            _fieldError = "Выберите цель из списка.";
+            return;
+        }
+
+        if (targetXp is < 10 or > 500)
+        {
+            _fieldError = "Цель должна быть от 10 до 500 XP.";
             return;
         }
 
         _isSaving = true;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-        try
-        {
-            var response = await Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
+        var result = await PageLoad.RunAsync(
+            ct => Api.PutJsonAsync<SetDailyGoalRequest, DailyGoalResponse>(
                 "api/v1/progress/daily-goal",
                 new SetDailyGoalRequest(targetXp),
-                cts.Token);
+                ct),
+            raw => raw is null
+                ? (false, default(DailyGoalResponse)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null));
 
-            if (response is null)
-            {
-                _saveError = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                return;
-            }
-
-            _saved = true;
-        }
-        catch (OperationCanceledException)
+        if (result.IsSuccess)
         {
-            _saveError = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
+            _saved = true;
+            _isSaving = false;
+            return;
         }
-        catch (ApiException ex)
+
+        if (result.Exception is { } ex)
         {
             if (ex.Code == "daily_goal_invalid")
             {
                 _fieldError = ex.Message;
+            }
+            else if (ex.Errors.TryGetValue("targetXp", out var fieldErrors) && fieldErrors.Length > 0)
+            {
+                _fieldError = fieldErrors[0];
             }
             else
             {
                 _saveError = ex.Message;
             }
         }
-        catch (HttpRequestException)
+        else
         {
-            _saveError = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
+            _saveError = result.Error;
         }
-        finally
-        {
-            _isSaving = false;
-        }
+
+        _isSaving = false;
     }
 
     private static IReadOnlyList<SelectOption> BuildOptions(int current)

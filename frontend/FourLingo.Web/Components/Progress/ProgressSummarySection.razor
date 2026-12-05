@@ -63,36 +63,16 @@
         _status = LoadStatus.Loading;
         _error = null;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary", ct),
+            raw => raw is null
+                ? (false, default(ProgressSummary)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _summary);
 
-        try
-        {
-            var summary = await Api.GetJsonAsync<ProgressSummary>("api/v1/progress/summary", cts.Token);
-            if (summary is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
-
-            _summary = summary;
-            _status = LoadStatus.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+        _summary = result.Value;
+        _error = result.Error;
+        _status = result.Status;
     }
 
 }

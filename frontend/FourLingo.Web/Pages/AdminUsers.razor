@@ -1,4 +1,4 @@
-﻿@page "/admin/users"
+@page "/admin/users"
 @attribute [Authorize(Roles = "Admin")]
 @using System.Globalization
 @inject IApiClient Api
@@ -200,51 +200,38 @@
         _error = null;
         _serverErrors = null;
 
-        try
+        var result = await PageLoad.RunAsync(
+            ct => Api.GetJsonAsync<AdminUsersPage>($"api/v1/admin/users?page={page}&pageSize={pageSize}", ct),
+            raw => raw is null
+                ? (false, default(AdminUsersPage)!, PageLoad.EmptyMessage)
+                : (true, raw, (string?)null),
+            _data);
+
+        if (result.IsSuccess)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var response = await Api.GetJsonAsync<AdminUsersPage>(
-                $"api/v1/admin/users?page={page}&pageSize={pageSize}",
-                cts.Token);
-
-            if (response is null)
-            {
-                _error = "Сервер вернул пустой ответ. Попробуйте ещё раз.";
-                _status = LoadStatus.Error;
-                return;
-            }
-
-            _data = response;
-            _currentPage = response.Page;
-            _currentPageSize = response.PageSize;
-            _pageInput = response.Page.ToString(CultureInfo.InvariantCulture);
-            _pageSizeInput = response.PageSize.ToString(CultureInfo.InvariantCulture);
+            _data = result.Value;
+            _currentPage = result.Value!.Page;
+            _currentPageSize = result.Value.PageSize;
+            _pageInput = result.Value.Page.ToString(CultureInfo.InvariantCulture);
+            _pageSizeInput = result.Value.PageSize.ToString(CultureInfo.InvariantCulture);
             _status = LoadStatus.Success;
+            return;
         }
-        catch (ApiException ex) when (ex.Code == "validation_error")
+
+        if (result.Exception?.Code == "validation_error")
         {
-            _serverErrors = ex.Errors;
+            _serverErrors = result.Exception.Errors;
             _status = _data is null ? LoadStatus.Error : LoadStatus.Success;
             if (_data is null)
             {
-                _error = ex.Message;
+                _error = result.Error;
             }
+
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            _error = "Сервер не ответил за 10 секунд. Попробуйте ещё раз.";
-            _status = LoadStatus.Error;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-            _status = LoadStatus.Error;
-        }
-        catch (HttpRequestException)
-        {
-            _error = "Не удалось связаться с сервером. Проверьте, запущен ли API.";
-            _status = LoadStatus.Error;
-        }
+
+        _error = result.Error;
+        _status = LoadStatus.Error;
     }
 
     private Task ReloadAsync() => LoadAsync(_currentPage, _currentPageSize);
