@@ -14,11 +14,19 @@ internal sealed class FakeAuthApiClient : IAuthApiClient
 
     public Func<ResetPasswordRequest, Task>? ResetPasswordHandler { get; set; }
 
+    public Func<ForgotPasswordRequest, Task>? ForgotPasswordHandler { get; set; }
+
+    public Func<CancellationToken, Task<RefreshResponse?>>? RefreshHandler { get; set; }
+
     public int LoginCalls { get; private set; }
 
     public int RegisterCalls { get; private set; }
 
     public int LogoutCalls { get; private set; }
+
+    public int ForgotPasswordCalls { get; private set; }
+
+    public int RefreshCalls { get; private set; }
 
     public bool LogoutCompleted { get; private set; }
 
@@ -45,14 +53,21 @@ internal sealed class FakeAuthApiClient : IAuthApiClient
             ?? throw new InvalidOperationException("ResendConfirmationAsync не настроен в этом тесте.");
 
     public Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException("ForgotPasswordAsync не настроен в этом тесте.");
+    {
+        ForgotPasswordCalls++;
+        return ForgotPasswordHandler?.Invoke(request)
+            ?? throw new InvalidOperationException("ForgotPasswordAsync не настроен в этом тесте.");
+    }
 
     public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
         => ResetPasswordHandler?.Invoke(request)
             ?? throw new InvalidOperationException("ResetPasswordAsync не настроен в этом тесте.");
 
     public Task<RefreshResponse?> TryRefreshAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<RefreshResponse?>(null);
+    {
+        RefreshCalls++;
+        return RefreshHandler?.Invoke(cancellationToken) ?? Task.FromResult<RefreshResponse?>(null);
+    }
 
     public Task LogoutAsync(CancellationToken cancellationToken = default)
     {
