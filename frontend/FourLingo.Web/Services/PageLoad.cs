@@ -61,23 +61,12 @@ public static class PageLoad
             return LoadResult<T>.Failure(NetworkMessage, current);
         }
     }
-
-    public static string Message(Exception ex) => ex switch
-    {
-        OperationCanceledException => TimeoutMessage,
-        ApiException api => api.Message,
-        HttpRequestException => NetworkMessage,
-        _ => ex.Message
-    };
 }
 
 #pragma warning disable CA1000
 public readonly record struct LoadResult<T>(LoadStatus Status, T? Value, string? Error, ApiException? Exception)
 {
     public bool IsSuccess => Status == LoadStatus.Success;
-    public bool IsError => Status == LoadStatus.Error;
-
-    public static LoadResult<T> Loading(T? current = default) => new(LoadStatus.Loading, current, null, null);
 
     public static LoadResult<T> Success(T value) => new(LoadStatus.Success, value, null, null);
 

@@ -1,12 +1,12 @@
-﻿@page "/"
+@page "/"
 @inject IApiClient Api
 
-<PageTitle>FourLingo — главная</PageTitle>
+<PageTitle>FourLingo - Главная</PageTitle>
 
 <h1>Главная</h1>
 <p class="mt-fl-2 max-w-2xl text-text-muted">
-    Платформа для изучения английского: уроки по уровням CEFR, интервальные повторения,
-    ИИ-собеседник и прозрачный прогресс.
+    Платформа для изучения английского: уроки по уровню CEFR, интервальные повторения,
+    ИИ-собеседник и точный прогресс.
 </p>
 
 <section class="mt-fl-8 max-w-2xl">
@@ -15,7 +15,7 @@
         @switch (_status)
         {
             case LoadStatus.Loading:
-                <Spinner Label="Проверяем API…" />
+                <Spinner Label="Проверяем API:" />
                 break;
             case LoadStatus.Success:
                 <Alert Variant="AlertVariant.Success"
@@ -49,7 +49,9 @@
             _health);
 
         _health = result.Value;
-        _error = result.Error;
+        _error = result.Error == PageLoad.NetworkMessage
+            ? "Не удалось подключиться к API. Проверьте, запущен ли бэкенд."
+            : result.Error;
         _status = result.Status;
     }
 }

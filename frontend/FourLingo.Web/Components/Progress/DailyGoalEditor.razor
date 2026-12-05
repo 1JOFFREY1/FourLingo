@@ -58,19 +58,14 @@
             return;
         }
 
-        _fieldError = null;
-        _saveError = null;
         _saved = false;
+        _saveError = null;
+        _fieldError = null;
 
-        if (!int.TryParse(_selected, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetXp))
+        if (!int.TryParse(_selected, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetXp)
+            || targetXp is < 10 or > 500)
         {
-            _fieldError = "Выберите цель из списка.";
-            return;
-        }
-
-        if (targetXp is < 10 or > 500)
-        {
-            _fieldError = "Цель должна быть от 10 до 500 XP.";
+            _fieldError = "Выберите значение от 10 до 500 XP.";
             return;
         }
 
@@ -85,34 +80,22 @@
                 ? (false, default(DailyGoalResponse)!, PageLoad.EmptyMessage)
                 : (true, raw, (string?)null));
 
+        _isSaving = false;
+
         if (result.IsSuccess)
         {
             _saved = true;
-            _isSaving = false;
             return;
         }
 
-        if (result.Exception is { } ex)
+        if (result.Exception is { Code: "daily_goal_invalid" } ex)
         {
-            if (ex.Code == "daily_goal_invalid")
-            {
-                _fieldError = ex.Message;
-            }
-            else if (ex.Errors.TryGetValue("targetXp", out var fieldErrors) && fieldErrors.Length > 0)
-            {
-                _fieldError = fieldErrors[0];
-            }
-            else
-            {
-                _saveError = ex.Message;
-            }
+            _fieldError = ex.Message;
         }
         else
         {
             _saveError = result.Error;
         }
-
-        _isSaving = false;
     }
 
     private static IReadOnlyList<SelectOption> BuildOptions(int current)
