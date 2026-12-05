@@ -40,6 +40,7 @@ FourLingo — веб-платформа для изучения английск
 - Backend: `dotnet build`, `dotnet test`, `dotnet run --project backend/src/FourLingo.Api`
 - Frontend (Blazor): `dotnet build frontend/FourLingo.Web`, `dotnet run --project frontend/FourLingo.Web`
 - Tailwind CSS: `npm install`, `npm run build:css` (после настройки сборки)
+- Pre-push хук (защита от устаревшего `tailwind.css`): один раз выполнить `git config core.hooksPath .githooks`. Хук блокирует push с устаревшим CSS; срабатывает только при изменениях во `frontend/`, а без `node_modules` пропускает проверку.
 - Инфраструктура: `docker compose up -d`
 
 ## Текущее состояние

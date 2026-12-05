@@ -13,3 +13,6 @@
 *.gif binary
 *.ico binary
 *.pdf binary
+
+frontend/FourLingo.UI/wwwroot/tailwind.css text eol=lf
+.githooks/pre-push text eol=lf
