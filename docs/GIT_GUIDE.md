@@ -182,6 +182,18 @@ git push -u origin feature/12-auth-register
 
 `-u` нужен только при первом push ветки.
 
+#### Защита от устаревшего `tailwind.css` (pre-push хук)
+
+В репозитории есть `.githooks/pre-push`: перед push он пересобирает CSS (`npm run build:css` в `frontend/`) и блокирует push, если `frontend/FourLingo.UI/wwwroot/tailwind.css` не совпадает со свежей сборкой. Хук не перезаписывает файл сам — он только даёт понятное сообщение, чтобы не тратить круг ревью на версию CSS.
+
+Один раз включить локально:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+Хук срабатывает только если в пуше есть изменения во `frontend/`; backend-only push он пропускает. Если `node_modules` не установлен, проверка тоже пропускается (CSS проверится в CI).
+
 ### Шаг 6. Открыть Pull Request
 
 Через сайт GitHub или CLI:

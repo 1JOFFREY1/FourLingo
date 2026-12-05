@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+
+# Хук срабатывает только если в пуше есть изменения во frontend/.
+# stdin (по строке на каждую пушимую ссылку): <local_ref> <local_sha> <remote_ref> <remote_sha>
+touches_frontend=false
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    continue
+  fi
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    base="$(git merge-base "$local_sha" origin/main 2>/dev/null || true)"
+    if [ -n "$base" ]; then
+      range="$base..$local_sha"
+    else
+      range="$local_sha"
+    fi
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  if [ -n "$(git diff --name-only "$range" -- frontend/)" ]; then
+    touches_frontend=true
+  fi
+done
+
+if [ "$touches_frontend" != true ]; then
+  exit 0
+fi
+
+cd "$root/frontend"
+if [ ! -d node_modules ]; then
+  echo "pre-push: node_modules нет — пропускаю проверку CSS (в CI проверится)." >&2
+  exit 0
+fi
+npm run build:css >/dev/null
+if ! git diff --quiet -- FourLingo.UI/wwwroot/tailwind.css; then
+  echo "pre-push: tailwind.css устарел." >&2
+  echo "Выполните: cd frontend && npm run build:css && git add FourLingo.UI/wwwroot/tailwind.css && git commit --amend --no-edit" >&2
+  exit 1
+fi
