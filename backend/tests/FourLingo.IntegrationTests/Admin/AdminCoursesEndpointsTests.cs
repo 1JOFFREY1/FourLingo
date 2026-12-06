@@ -125,8 +125,8 @@ public sealed class AdminCoursesEndpointsTests
         var demo = Assert.Single(
             courses,
             course => course.Id == ContentSeeder.DemoCourseId);
-        Assert.Equal(1, demo.ModuleCount);
-        Assert.Equal(1, demo.LessonCount);
+        Assert.Equal(3, demo.ModuleCount);
+        Assert.Equal(5, demo.LessonCount);
         Assert.True(demo.IsPublished);
 
         var draft = Assert.Single(courses, course => course.Id == apricotId);
@@ -185,10 +185,12 @@ public sealed class AdminCoursesEndpointsTests
         Assert.NotNull(course);
 
         Assert.Equal(ContentSeeder.DemoCourseId, course.Id);
-        Assert.Equal(1, course.ModuleCount);
-        Assert.Equal(1, course.LessonCount);
+        Assert.Equal(3, course.ModuleCount);
+        Assert.Equal(5, course.LessonCount);
 
-        var module = Assert.Single(course.Modules);
+        var module = Assert.Single(
+            course.Modules,
+            item => item.Id == ContentSeeder.DemoModuleId);
         Assert.Equal(ContentSeeder.DemoModuleId, module.Id);
         Assert.Equal(ContentSeeder.DemoCourseId, module.CourseId);
         Assert.Equal(1, module.Order);
@@ -588,7 +590,7 @@ public sealed class AdminCoursesEndpointsTests
             {
                 title = "  Новый модуль  ",
                 description = "  Описание  ",
-                order = 2
+                order = 4
             });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -598,7 +600,7 @@ public sealed class AdminCoursesEndpointsTests
         Assert.Equal(ContentSeeder.DemoCourseId, created.CourseId);
         Assert.Equal("Новый модуль", created.Title);
         Assert.Equal("Описание", created.Description);
-        Assert.Equal(2, created.Order);
+        Assert.Equal(4, created.Order);
         Assert.Equal(0, created.LessonCount);
 
         var duplicate = await SendAsync(
@@ -606,7 +608,7 @@ public sealed class AdminCoursesEndpointsTests
             HttpMethod.Post,
             $"/api/v1/admin/courses/{ContentSeeder.DemoCourseId}/modules",
             accessToken,
-            new { title = "Дубль", order = 2 });
+            new { title = "Дубль", order = 4 });
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal(
@@ -650,21 +652,21 @@ public sealed class AdminCoursesEndpointsTests
             accessToken,
             ContentSeeder.DemoCourseId,
             "Первый",
-            2);
+            4);
 
         var second = await CreateModuleAsync(
             client,
             accessToken,
             ContentSeeder.DemoCourseId,
             "Второй",
-            3);
+            5);
 
         var sameOrder = await SendAsync(
             client,
             HttpMethod.Put,
             $"/api/v1/admin/modules/{first.Id}",
             accessToken,
-            new { title = "Первый обновлён", description = "Новое", order = 2 });
+            new { title = "Первый обновлён", description = "Новое", order = 4 });
 
         Assert.Equal(HttpStatusCode.OK, sameOrder.StatusCode);
 
@@ -710,7 +712,7 @@ public sealed class AdminCoursesEndpointsTests
             accessToken,
             ContentSeeder.DemoCourseId,
             "Временный",
-            2);
+            4);
 
         var response = await SendAsync(
             client,

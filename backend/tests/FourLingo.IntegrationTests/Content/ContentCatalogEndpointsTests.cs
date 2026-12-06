@@ -112,13 +112,15 @@ public sealed class ContentCatalogEndpointsTests
             courses,
             item => item.Id == ContentSeeder.DemoCourseId);
 
-        Assert.Equal(1, course.ModuleCount);
-        Assert.Equal(1, course.LessonCount);
+        Assert.Equal(3, course.ModuleCount);
+        Assert.Equal(5, course.LessonCount);
         Assert.Equal(1, course.CompletedLessonCount);
-        Assert.Equal(100, course.ProgressPercent);
+        Assert.Equal(20, course.ProgressPercent);
 
         var detail = await GetCourseAsync(factory, client, accessToken, course.Id);
-        var lesson = Assert.Single(detail.Modules.SelectMany(module => module.Lessons));
+        var lesson = Assert.Single(
+            detail.Modules.SelectMany(module => module.Lessons),
+            item => item.Id == ContentSeeder.DemoLessonId);
 
         Assert.True(lesson.Completed);
         Assert.Equal(80, lesson.BestScore);

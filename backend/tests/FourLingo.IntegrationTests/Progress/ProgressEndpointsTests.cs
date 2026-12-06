@@ -128,9 +128,9 @@ public sealed class ProgressEndpointsTests
         Assert.Equal(60, overview.DailyGoal.TodayXp);
 
         var course = Assert.Single(overview.Courses);
-        Assert.Equal(1, course.LessonCount);
+        Assert.Equal(5, course.LessonCount);
         Assert.Equal(1, course.CompletedLessonCount);
-        Assert.Equal(100, course.ProgressPercent);
+        Assert.Equal(20, course.ProgressPercent);
         // The academic course level stays separate from the XP level (§4, §9.4).
         Assert.Equal(1, course.Level);
     }
