@@ -101,14 +101,17 @@ public class ExerciseComponentTests : BunitContext
     public void AudioStubExercise_ShowsNoticeAndSubmitsUserText()
     {
         string? submittedAnswer = null;
-        var exercise = new ExerciseDto { Prompt = "Hello, my name is Anna." };
+        var exercise = new ExerciseDto { Prompt = "Представьте, что услышали 'Goodbye'. Что это значит?" };
 
         var cut = Render<AudioStubExercise>(parameters => parameters
             .Add(p => p.Exercise, exercise)
             .Add(p => p.OnSubmitAnswer, answer => submittedAnswer = answer));
 
-        // The non-functional play control was replaced with an explicit notice.
-        Assert.Contains("Аудио появится позже", cut.Markup);
+        // The target phrase is hidden from the visible prompt and speech playback controls are rendered.
+        Assert.DoesNotContain("Goodbye", cut.Markup);
+        Assert.Contains("Прослушайте аудиозапись", cut.Markup);
+        Assert.Contains("Прослушать", cut.Markup);
+        Assert.Contains("Медленно", cut.Markup);
 
         // Act
         cut.Find("input").Input("hello");
