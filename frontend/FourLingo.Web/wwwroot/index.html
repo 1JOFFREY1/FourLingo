@@ -29,6 +29,28 @@
         <a href="." class="reload">Перезагрузить</a>
         <span class="dismiss">🗙</span>
     </div>
+    <script>
+        window.fourLingoSpeak = function (text, rate) {
+            if (!('speechSynthesis' in window) || !text) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.rate = rate || 0.9;
+
+            const voices = window.speechSynthesis.getVoices();
+            const preferred =
+                voices.find(v => /Aria|Jenny|Guy|Sonia|Ryan|Google US English|Google UK English/i.test(v.name)) ||
+                voices.find(v => v.lang && v.lang.startsWith('en'));
+
+            if (preferred) {
+                utterance.voice = preferred;
+            }
+            window.speechSynthesis.speak(utterance);
+        };
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.getVoices();
+        }
+    </script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 

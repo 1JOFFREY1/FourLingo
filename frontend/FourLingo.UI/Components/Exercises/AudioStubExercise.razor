@@ -1,20 +1,33 @@
+@using System.Text.RegularExpressions
 @using FourLingo.UI.Models
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
 
 <div class="space-y-6" role="group" aria-label="Упражнение на аудирование">
     <div class="space-y-2">
         <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">Аудирование</span>
-        <div class="text-lg font-medium text-text">@Exercise.Prompt</div>
+        <div class="text-lg font-medium text-text">@DisplayPrompt</div>
     </div>
 
-    <!-- Аудио пока не подключено: плеер появится позже, поэтому вместо кнопки — пояснение. -->
-    <div class="p-6 bg-brand-50 border-2 border-brand-100 rounded-fl-xl flex items-center space-x-4">
-        <span class="w-14 h-14 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0"
-              aria-hidden="true">
-            <span class="text-xl">♪</span>
-        </span>
-        <div class="flex-1">
-            <div class="text-sm font-semibold text-brand-700">Аудио появится позже</div>
-            <div class="text-xs text-brand-600">Пока тренируемся по тексту: введите то, что должно звучать.</div>
+    <div class="p-6 bg-brand-50 border-2 border-brand-100 rounded-fl-xl flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-4">
+            <span class="w-14 h-14 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0"
+                  aria-hidden="true">
+                <span class="text-xl">♪</span>
+            </span>
+            <div>
+                <div class="text-sm font-semibold text-brand-700">Прослушайте аудиозапись</div>
+                <div class="text-xs text-brand-600">Нажмите кнопку воспроизведения, чтобы услышать фразу.</div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <Button Variant="ButtonVariant.Primary" OnClick="@(() => SpeakAsync(0.9))">
+                🔊 Прослушать
+            </Button>
+            <Button Variant="ButtonVariant.Secondary" OnClick="@(() => SpeakAsync(0.6))">
+                🐢 Медленно
+            </Button>
         </div>
     </div>
 
@@ -36,11 +49,54 @@
 </div>
 
 @code {
+    private static readonly Regex QuotedPhraseRegex = new(@"['""«]([^'""»]+)['""»]", RegexOptions.Compiled);
+
     [Parameter, EditorRequired] public ExerciseDto Exercise { get; set; } = default!;
     [Parameter] public ExerciseStatus Status { get; set; } = ExerciseStatus.Idle;
     [Parameter] public EventCallback<string> OnSubmitAnswer { get; set; }
 
     private string UserAnswer = string.Empty;
+
+    private string SpokenText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Exercise.Prompt))
+            {
+                return string.Empty;
+            }
+
+            var match = QuotedPhraseRegex.Match(Exercise.Prompt);
+            return match.Success ? match.Groups[1].Value.Trim() : Exercise.Prompt.Trim();
+        }
+    }
+
+    private string DisplayPrompt
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Exercise.Prompt))
+            {
+                return "Прослушайте фразу и введите ответ.";
+            }
+
+            if (QuotedPhraseRegex.IsMatch(Exercise.Prompt))
+            {
+                return QuotedPhraseRegex.Replace(Exercise.Prompt, "«...»")
+                    .Replace("Представьте, что услышали «...».", "Прослушайте аудиозапись.");
+            }
+
+            return "Прослушайте фразу и введите то, что услышали.";
+        }
+    }
+
+    private async Task SpeakAsync(double rate)
+    {
+        if (!string.IsNullOrWhiteSpace(SpokenText))
+        {
+            await JS.InvokeVoidAsync("fourLingoSpeak", SpokenText, rate);
+        }
+    }
 
     private async Task Submit()
     {
