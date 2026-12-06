@@ -29,16 +29,16 @@ public sealed class ContentPersistenceTests
 
         Assert.Equal(1, await dbContext.Courses.CountAsync());
         Assert.True((await dbContext.Courses.SingleAsync()).IsPublished);
-        Assert.Equal(1, await dbContext.Modules.CountAsync());
-        Assert.Equal(1, await dbContext.Lessons.CountAsync());
-        Assert.Equal(5, await dbContext.Exercises.CountAsync());
+        Assert.Equal(3, await dbContext.Modules.CountAsync());
+        Assert.Equal(5, await dbContext.Lessons.CountAsync());
+        Assert.Equal(21, await dbContext.Exercises.CountAsync());
         Assert.Empty(await dbContext.ExerciseAttempts.ToListAsync());
-        Assert.Equal(5, await dbContext.ExerciseTags.CountAsync());
+        Assert.Equal(21, await dbContext.ExerciseTags.CountAsync());
         Assert.Equal(5, await dbContext.Exercises
             .Select(exercise => exercise.Type)
             .Distinct()
             .CountAsync());
-        Assert.Equal(1, await dbContext.ExerciseOptions.CountAsync(option => option.IsCorrect));
+        Assert.Equal(5, await dbContext.ExerciseOptions.CountAsync(option => option.IsCorrect));
         Assert.Contains(
             await dbContext.Database.GetAppliedMigrationsAsync(),
             migration => migration.EndsWith("_AddContentModel", StringComparison.Ordinal));

@@ -278,7 +278,7 @@ public sealed class PlacementEndpointsTests
         var afterResult = await after.Content.ReadFromJsonAsync<PlacementTestResponse>(JsonOptions);
 
         Assert.NotNull(afterResult);
-        Assert.Null(afterResult.StartModuleId);
+        Assert.Equal(ContentSeeder.IntroductionsModuleId, afterResult.StartModuleId);
     }
 
     private static Task<HttpResponseMessage> SubmitAsync(

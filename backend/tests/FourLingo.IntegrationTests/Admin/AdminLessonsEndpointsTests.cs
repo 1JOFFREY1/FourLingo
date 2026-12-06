@@ -130,9 +130,12 @@ public sealed class AdminLessonsEndpointsTests
             accessToken,
             ContentSeeder.DemoCourseId);
 
+        var module = Assert.Single(
+            course.Modules,
+            item => item.Id == ContentSeeder.DemoModuleId);
         Assert.Equal(
             new[] { 1, 2 },
-            Assert.Single(course.Modules).Lessons.Select(lesson => lesson.Order));
+            module.Lessons.Select(lesson => lesson.Order));
     }
 
     [Theory]
@@ -238,9 +241,10 @@ public sealed class AdminLessonsEndpointsTests
             accessToken,
             ContentSeeder.DemoCourseId);
 
-        Assert.DoesNotContain(
-            Assert.Single(course.Modules).Lessons,
-            lesson => lesson.Id == created.Id);
+        var module = Assert.Single(
+            course.Modules,
+            item => item.Id == ContentSeeder.DemoModuleId);
+        Assert.DoesNotContain(module.Lessons, lesson => lesson.Id == created.Id);
 
         var unknown = await SendAsync(
             client,
@@ -332,8 +336,11 @@ public sealed class AdminLessonsEndpointsTests
             accessToken,
             ContentSeeder.DemoCourseId);
 
+        var module = Assert.Single(
+            course.Modules,
+            item => item.Id == ContentSeeder.DemoModuleId);
         var lesson = Assert.Single(
-            Assert.Single(course.Modules).Lessons,
+            module.Lessons,
             item => item.Id == ContentSeeder.DemoLessonId);
 
         Assert.Equal(6, lesson.ExerciseCount);
@@ -1049,8 +1056,13 @@ public sealed class AdminLessonsEndpointsTests
             ContentSeeder.DemoCourseId);
 
         Assert.True(course.IsPublished);
-        Assert.Equal(5, Assert.Single(
-            Assert.Single(course.Modules).Lessons).ExerciseCount);
+        var module = Assert.Single(
+            course.Modules,
+            item => item.Id == ContentSeeder.DemoModuleId);
+        var lesson = Assert.Single(
+            module.Lessons,
+            item => item.Id == ContentSeeder.DemoLessonId);
+        Assert.Equal(5, lesson.ExerciseCount);
 
         var learnerLesson = await SendAsync(
             client,
