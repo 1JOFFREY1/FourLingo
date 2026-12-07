@@ -57,6 +57,8 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
         Assert.Equal(ChatRole.System, _client.Messages[0].Role);
         Assert.Contains("Знакомство", _client.Messages[0].Text);
         Assert.Contains("A1-A2", _client.Messages[0].Text);
+        Assert.Contains("meeting the learner", _client.Messages[0].Text);
+        Assert.Contains("Never write the learner's lines", _client.Messages[0].Text);
         Assert.Equal(ChatRole.Assistant, _client.Messages[1].Role);
         Assert.Equal("Hi! I'm Alex. What's your name?", _client.Messages[1].Text);
         Assert.Equal(ChatRole.User, _client.Messages[2].Role);
@@ -66,7 +68,7 @@ public sealed class OpenAiCompatibleConversationServiceTests : IDisposable
 
         Assert.NotNull(_client.Options);
         Assert.Equal(Options.MaxOutputTokens, _client.Options.MaxOutputTokens);
-        Assert.Equal(0.7f, _client.Options.Temperature);
+        Assert.Equal(0.35f, _client.Options.Temperature);
         Assert.Equal(ReasoningEffort.None, _client.Options.Reasoning?.Effort);
     }
 

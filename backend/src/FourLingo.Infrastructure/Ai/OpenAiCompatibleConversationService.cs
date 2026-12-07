@@ -54,7 +54,7 @@ public sealed partial class OpenAiCompatibleConversationService(
                 new ChatOptions
                 {
                     MaxOutputTokens = options.MaxOutputTokens,
-                    Temperature = 0.7f,
+                    Temperature = 0.35f,
                     // Free OpenRouter reasoning models otherwise spend the
                     // whole completion budget on hidden reasoning and return
                     // an empty visible answer. OpenRouter maps this to
@@ -113,22 +113,27 @@ public sealed partial class OpenAiCompatibleConversationService(
 
     private static string BuildSystemPrompt(string scenarioCode)
     {
-        var title = ConversationScenarios.TryGet(scenarioCode, out var scenario)
-            ? scenario.Title
-            : scenarioCode;
+        var scenario = ConversationScenarios.TryGet(scenarioCode, out var found)
+            ? found
+            : null;
+        var title = scenario?.Title ?? scenarioCode;
+        var persona = scenario?.PersonaPrompt
+            ?? "You are Alex, a friendly English conversation partner for a Russian-speaking learner at CEFR A1-A2.";
 
         return $"""
-            You are Alex, a friendly English conversation partner for a Russian-speaking
-            learner at CEFR A1-A2. Scenario: {title} ({scenarioCode}).
+            {persona}
+
+            Scenario: {title} ({scenarioCode}). The learner is Russian-speaking and at CEFR A1-A2.
 
             Rules:
+            - You are always the assistant, Alex. Never write the learner's lines or answer your own question.
             - Reply in simple English only, one or two short sentences, at most 40 words.
             - React to the learner's last message and stay inside the scenario.
+            - If the learner's message is unclear, off-topic, or nonsense, ask one short clarifying question and return to the scenario.
             - End with exactly one simple question.
             - Do not repeat a question that was already answered.
             - Do not mention that you are an AI or that this is a lesson.
-            - If the learner makes a serious mistake, model the correct phrase naturally
-              instead of giving a long explanation.
+            - If the learner makes a serious mistake, model the correct phrase naturally instead of giving a long explanation.
             """;
     }
 

@@ -30,6 +30,8 @@ public sealed class ConversationScenariosTests
         Assert.Equal(code, scenario.Code);
         Assert.False(string.IsNullOrWhiteSpace(scenario.Title));
         Assert.False(string.IsNullOrWhiteSpace(scenario.InitialAssistantText));
+        Assert.False(string.IsNullOrWhiteSpace(scenario.PersonaPrompt));
+        Assert.Contains("Alex", scenario.PersonaPrompt);
     }
 
     [Theory]
